@@ -248,6 +248,7 @@ export async function initDatabase(): Promise<void> {
       price INTEGER NOT NULL DEFAULT 0,
       certificate_enabled INTEGER NOT NULL DEFAULT 1,
       expiry_date TEXT DEFAULT '',
+      max_attempts INTEGER NOT NULL DEFAULT 3,
       is_published INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -509,6 +510,7 @@ export async function initDatabase(): Promise<void> {
   await safeAddCol('tests', 'price INTEGER NOT NULL DEFAULT 0');
   await safeAddCol('tests', 'certificate_enabled INTEGER NOT NULL DEFAULT 1');
   await safeAddCol('tests', "expiry_date TEXT DEFAULT ''");
+  await safeAddCol('tests', 'max_attempts INTEGER NOT NULL DEFAULT 3');
 
   const userCountRow = await dbGet<{ c: number }>('SELECT COUNT(*) as c FROM users');
   if ((userCountRow?.c ?? 0) === 0) {

@@ -640,13 +640,21 @@ router.get('/live-classes', asyncHandler(async (_req, res) => {
 router.get('/tests', asyncHandler(async (req, res) => {
   const sid = req.user!.id;
   const tests = (await dbAll(`
-      SELECT t.*, c.title as course_title,
-             (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) as questions_count
+      SELECT t.*, c.title as course_title, c.slug as course_slug,
+             COALESCE(t.max_attempts, 3) as max_attempts,
+             (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) as questions_count,
+             (SELECT COUNT(*) FROM test_attempts ta WHERE ta.test_id = t.id AND ta.student_id = ?) as user_attempts_count,
+             CASE
+               WHEN t.course_id IS NOT NULL THEN
+                 (SELECT COUNT(*) FROM enrollments e WHERE e.student_id = ? AND e.course_id = t.course_id)
+               ELSE
+                 (SELECT COUNT(*) FROM enrollments e WHERE e.student_id = ?)
+             END as is_enrolled_count
       FROM tests t
       LEFT JOIN courses c ON c.id = t.course_id
       WHERE t.is_published = 1
       ORDER BY t.id ASC
-    `));
+    `, [sid, sid, sid]));
   const attempts = (await dbAll(`
       SELECT ta.*, t.title as test_title
       FROM test_attempts ta
@@ -667,27 +675,88 @@ function safeParseOptions(raw: unknown): string[] {
 }
 
 router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const testId = Number(req.params.testId);
   const test = (await dbGet(`
-      SELECT t.*, c.title as course_title
+      SELECT t.*, c.title as course_title, c.slug as course_slug
       FROM tests t
       LEFT JOIN courses c ON c.id = t.course_id
       WHERE t.id = ? AND t.is_published = 1
-    `, [Number(req.params.testId)]));
+    `, [testId])) as
+    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; is_published: number }
+    | undefined;
 
   if (!test) {
     res.status(404).json({ error: 'Test not found or not currently published.' });
     return;
   }
 
-  const questions = (await dbAll('SELECT id, test_id, question_text, options_json, marks, sort_order FROM questions WHERE test_id = ? ORDER BY sort_order ASC, id ASC', [Number(req.params.testId)])) as Array<Record<string, unknown>>;
+  // 1. Enrollment check: Check if student is enrolled before opening the test
+  if (test.course_id) {
+    const enrollment = await dbGet<{ id: number }>(
+      'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
+      [sid, test.course_id]
+    );
+    if (!enrollment) {
+      res.status(403).json({
+        error: `Enrollment Required: You must be enrolled in "${test.course_title || 'the corresponding course'}" to take this test. Please enroll first.`,
+        code: 'ENROLLMENT_REQUIRED',
+        course_id: test.course_id,
+        course_slug: test.course_slug,
+      });
+      return;
+    }
+  } else {
+    // If it's a general platform test, ensure the student has at least one active enrollment on the platform
+    const anyEnrollment = await dbGet<{ id: number }>(
+      'SELECT id FROM enrollments WHERE student_id = ? LIMIT 1',
+      [sid]
+    );
+    if (!anyEnrollment) {
+      res.status(403).json({
+        error: 'Enrollment Required: You must be enrolled in at least one course on O-Learning to access mock exams.',
+        code: 'ENROLLMENT_REQUIRED',
+      });
+      return;
+    }
+  }
+
+  // 2. Attempt limit check: Verify student has not exhausted their allowed attempts
+  const maxAttempts = Number(test.max_attempts || 3);
+  const attemptsRow = await dbGet<{ c: number }>(
+    'SELECT COUNT(*) as c FROM test_attempts WHERE student_id = ? AND test_id = ?',
+    [sid, testId]
+  );
+  const usedAttempts = Number(attemptsRow?.c || 0);
+
+  if (usedAttempts >= maxAttempts) {
+    res.status(403).json({
+      error: `Attempt Limit Reached: You have reached the maximum allowed limit of ${maxAttempts} attempt(s) for this test.`,
+      code: 'ATTEMPTS_EXHAUSTED',
+      max_attempts: maxAttempts,
+      used_attempts: usedAttempts,
+    });
+    return;
+  }
+
+  const questions = (await dbAll('SELECT id, test_id, question_text, options_json, marks, sort_order FROM questions WHERE test_id = ? ORDER BY sort_order ASC, id ASC', [testId])) as Array<Record<string, unknown>>;
 
   res.json({
-    test,
+    test: {
+      ...test,
+      max_attempts: maxAttempts,
+      used_attempts: usedAttempts,
+    },
     questions: questions.map((q) => ({
       ...q,
       options: safeParseOptions(q.options_json),
     })),
   });
+}));
+
+router.get('/study-materials', asyncHandler(async (_req, res) => {
+  const materials = await dbAll('SELECT * FROM pdfs WHERE is_published = 1 ORDER BY display_order ASC, id DESC');
+  res.json({ ok: true, materials });
 }));
 
 router.post('/tests/:testId/submit', asyncHandler(async (req, res) => {
@@ -696,10 +765,22 @@ router.post('/tests/:testId/submit', asyncHandler(async (req, res) => {
   const { answers = {}, time_taken_seconds = 0 } = req.body || {};
 
   const test = (await dbGet('SELECT * FROM tests WHERE id = ? AND is_published = 1', [testId])) as
-    | { id: number; total_marks: number; negative_marks: number; pass_marks: number; title: string }
+    | { id: number; total_marks: number; negative_marks: number; pass_marks: number; title: string; max_attempts?: number }
     | undefined;
   if (!test) {
     res.status(404).json({ error: 'Test not found.' });
+    return;
+  }
+
+  const maxAttempts = Number(test.max_attempts || 3);
+  const attemptsRow = await dbGet<{ c: number }>(
+    'SELECT COUNT(*) as c FROM test_attempts WHERE student_id = ? AND test_id = ?',
+    [sid, testId]
+  );
+  if (Number(attemptsRow?.c || 0) >= maxAttempts) {
+    res.status(403).json({
+      error: `Attempt Limit Reached: You have already submitted the maximum allowed ${maxAttempts} attempt(s) for this exam.`,
+    });
     return;
   }
 

@@ -154,6 +154,10 @@ export interface TestItem {
   is_published: number;
   questions_count?: number;
   attempts_count?: number;
+  max_attempts?: number;
+  user_attempts_count?: number;
+  used_attempts?: number;
+  is_enrolled_count?: number;
 }
 
 export interface QuestionItem {
