@@ -657,6 +657,15 @@ router.get('/tests', asyncHandler(async (req, res) => {
   res.json({ tests, attempts });
 }));
 
+function safeParseOptions(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw || '[]'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
   const test = (await dbGet(`
       SELECT t.*, c.title as course_title
@@ -676,7 +685,7 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
     test,
     questions: questions.map((q) => ({
       ...q,
-      options: JSON.parse(String(q.options_json || '[]')),
+      options: safeParseOptions(q.options_json),
     })),
   });
 }));
@@ -728,7 +737,7 @@ router.post('/tests/:testId/submit', asyncHandler(async (req, res) => {
     return {
       question_id: q.id,
       question_text: q.question_text,
-      options: JSON.parse(q.options_json),
+      options: safeParseOptions(q.options_json),
       selected_index: isAnswered ? Number(selected) : null,
       correct_index: q.correct_index,
       is_correct: isCorrect,
