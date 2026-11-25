@@ -683,7 +683,7 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
       LEFT JOIN courses c ON c.id = t.course_id
       WHERE t.id = ? AND t.is_published = 1
     `, [testId])) as
-    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; is_published: number }
+    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; expiry_date?: string; is_published: number }
     | undefined;
 
   if (!test) {
@@ -691,13 +691,25 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
     return;
   }
 
-  // 1. Enrollment check: Check if student is enrolled before opening the test
+  // 1. Time / Expiry Check: If an expiry date is set for this test, check if it has passed
+  if (test.expiry_date && String(test.expiry_date).trim()) {
+    const expDate = new Date(String(test.expiry_date).trim());
+    if (!isNaN(expDate.getTime()) && Date.now() > expDate.getTime()) {
+      res.status(403).json({
+        error: `This exam expired on ${expDate.toLocaleDateString()}. It is no longer accessible.`,
+        code: 'TEST_EXPIRED',
+      });
+      return;
+    }
+  }
+
+  // 2. Dynamic Course Enrollment Check: Ensure the student is enrolled in THIS particular course
   if (test.course_id) {
     const enrollment = await dbGet<{ id: number }>(
       'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
       [sid, test.course_id]
     );
-    if (!enrollment) {
+    if (!enrollment && req.user!.role !== 'admin') {
       res.status(403).json({
         error: `Enrollment Required: You must be enrolled in "${test.course_title || 'the corresponding course'}" to take this test. Please enroll first.`,
         code: 'ENROLLMENT_REQUIRED',
@@ -712,7 +724,7 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
       'SELECT id FROM enrollments WHERE student_id = ? LIMIT 1',
       [sid]
     );
-    if (!anyEnrollment) {
+    if (!anyEnrollment && req.user!.role !== 'admin') {
       res.status(403).json({
         error: 'Enrollment Required: You must be enrolled in at least one course on O-Learning to access mock exams.',
         code: 'ENROLLMENT_REQUIRED',
@@ -721,7 +733,7 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
     }
   }
 
-  // 2. Attempt limit check: Verify student has not exhausted their allowed attempts
+  // 3. Attempt limit check: Verify student has not exhausted their allowed attempts
   const maxAttempts = Number(test.max_attempts || 3);
   const attemptsRow = await dbGet<{ c: number }>(
     'SELECT COUNT(*) as c FROM test_attempts WHERE student_id = ? AND test_id = ?',
@@ -765,11 +777,23 @@ router.post('/tests/:testId/submit', asyncHandler(async (req, res) => {
   const { answers = {}, time_taken_seconds = 0 } = req.body || {};
 
   const test = (await dbGet('SELECT * FROM tests WHERE id = ? AND is_published = 1', [testId])) as
-    | { id: number; total_marks: number; negative_marks: number; pass_marks: number; title: string; max_attempts?: number }
+    | { id: number; total_marks: number; negative_marks: number; pass_marks: number; title: string; max_attempts?: number; expiry_date?: string }
     | undefined;
   if (!test) {
     res.status(404).json({ error: 'Test not found.' });
     return;
+  }
+
+  // Time / Expiry Check
+  if (test.expiry_date && String(test.expiry_date).trim()) {
+    const expDate = new Date(String(test.expiry_date).trim());
+    if (!isNaN(expDate.getTime()) && Date.now() > expDate.getTime()) {
+      res.status(403).json({
+        error: `Submission rejected: This exam expired on ${expDate.toLocaleDateString()}.`,
+        code: 'TEST_EXPIRED',
+      });
+      return;
+    }
   }
 
   const maxAttempts = Number(test.max_attempts || 3);

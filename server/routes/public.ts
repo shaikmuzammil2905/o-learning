@@ -270,24 +270,47 @@ router.get(
   })
 );
 
-// Study Materials & Course Notes — Requires Login
+// Study Materials & Course Notes — Requires Login & Dynamic Course Enrollment
 router.get(
   ['/study-materials', '/materials', '/materials/:courseId/:materialNum'],
   requireAuth,
   asyncHandler(async (req, res) => {
     if (req.params.courseId && req.params.materialNum) {
-      const course = await dbGet<{ title: string; short_description: string }>(
-        'SELECT title, short_description FROM courses WHERE id = ?',
-        [Number(req.params.courseId)]
+      const courseId = Number(req.params.courseId);
+      const course = await dbGet<{ id: number; title: string; short_description: string }>(
+        'SELECT id, title, short_description FROM courses WHERE id = ?',
+        [courseId]
       );
-      const title = course?.title || 'O-Learning Study Material';
-      const text = `O-LEARNING PLATFORM — OFFICIAL STUDY NOTES\nCourse: ${title}\nModule Resource #${req.params.materialNum}\nTagline: Learn Today, Lead Tomorrow!\nLocation: India\n\nSummary:\n${course?.short_description || ''}\n\nKey Takeaways:\n1. Review core concepts before taking the module quiz.\n2. Practice daily exercises and attend the live doubt-clearing session.\n3. Reach out to faculty support at olearningplatform33@gmail.com.\n`;
+      if (!course) {
+        res.status(404).json({ error: 'Course not found.' });
+        return;
+      }
+
+      // Dynamic enrollment check: ensure the student is enrolled in THIS particular course
+      if (req.user!.role !== 'admin') {
+        const enrollment = await dbGet<{ id: number }>(
+          'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
+          [req.user!.id, courseId]
+        );
+        if (!enrollment) {
+          res.status(403).json({
+            error: `Enrollment Required: You must be enrolled in "${course.title}" to access or download its study materials.`,
+            code: 'ENROLLMENT_REQUIRED',
+            course_id: courseId,
+          });
+          return;
+        }
+      }
+
+      const title = course.title;
+      const text = `O-LEARNING PLATFORM — OFFICIAL STUDY NOTES\nCourse: ${title}\nModule Resource #${req.params.materialNum}\nTagline: Learn Today, Lead Tomorrow!\nLocation: India\n\nSummary:\n${course.short_description || ''}\n\nKey Takeaways:\n1. Review core concepts before taking the module quiz.\n2. Practice daily exercises and attend the live doubt-clearing session.\n3. Reach out to faculty support at olearningplatform33@gmail.com.\n`;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="olearning-notes-course-${req.params.courseId}.txt"`);
       res.send(text);
       return;
     }
 
+    // Return list of available study materials / pdfs for logged in user
     const rows = await dbAll('SELECT * FROM pdfs WHERE is_published = 1 ORDER BY display_order ASC, id DESC');
     res.json({
       ok: true,

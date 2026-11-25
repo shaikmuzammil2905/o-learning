@@ -185,6 +185,9 @@ export function StudentTestsPage() {
                 const usedAtt = Number(t.user_attempts_count || 0);
                 const isExhausted = usedAtt >= maxAtt;
                 const hasZeroQs = Number(t.questions_count ?? 0) === 0;
+                const isExpired = t.expiry_date && String(t.expiry_date).trim()
+                  ? new Date(String(t.expiry_date).trim()).getTime() < Date.now()
+                  : false;
 
                 return (
                   <div key={t.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
@@ -193,16 +196,19 @@ export function StudentTestsPage() {
                         {t.course_title || 'General Mock Test'}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {!isEnrolled && (
+                        {isExpired ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold">
+                            Expired
+                          </span>
+                        ) : !isEnrolled ? (
                           <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold flex items-center gap-1">
                             <Lock className="w-3 h-3" /> Locked
                           </span>
-                        )}
-                        {isExhausted && isEnrolled && (
+                        ) : isExhausted ? (
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
                             Max Attempts
                           </span>
-                        )}
+                        ) : null}
                         <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-[#FF7A00] text-[11px] font-bold">
                           {t.difficulty}
                         </span>
@@ -222,7 +228,15 @@ export function StudentTestsPage() {
                       </span>
                     </div>
 
-                    {!isEnrolled ? (
+                    {isExpired ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="mt-4 w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold flex items-center justify-center gap-1.5 cursor-not-allowed"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-rose-500" /> Exam Expired (Deadline passed)
+                      </button>
+                    ) : !isEnrolled ? (
                       <Link
                         to={t.course_slug ? `/courses/${t.course_slug}` : '/courses'}
                         className="mt-4 w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"

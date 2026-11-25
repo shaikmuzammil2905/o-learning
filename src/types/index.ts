@@ -151,6 +151,7 @@ export interface TestItem {
   pass_marks: number;
   negative_marks: number;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+  expiry_date?: string;
   is_published: number;
   questions_count?: number;
   attempts_count?: number;
