@@ -1746,11 +1746,11 @@ router.get('/live-classes', asyncHandler(async (_req, res) => {
   res.json(
     (await dbAll(`
         SELECT lc.*,
-               COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) as end_at,
+               COALESCE(lc.end_at, lc.scheduled_at::timestamptz + (lc.duration_minutes * INTERVAL '1 minute')) as end_at,
                CASE
                  WHEN lc.status = 'cancelled' THEN 'cancelled'
-                 WHEN NOW() < lc.scheduled_at THEN 'upcoming'
-                 WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 'live'
+                 WHEN NOW() < lc.scheduled_at::timestamptz THEN 'upcoming'
+                 WHEN NOW() >= lc.scheduled_at::timestamptz AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at::timestamptz + (lc.duration_minutes * INTERVAL '1 minute')) THEN 'live'
                  ELSE 'completed'
                END as live_status,
                c.title as course_title, u.full_name as faculty_name

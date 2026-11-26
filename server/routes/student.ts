@@ -876,13 +876,13 @@ router.get('/live-classes', asyncHandler(async (req, res) => {
 
   const classes = (await dbAll(`
       SELECT lc.id, lc.title, lc.course_id, lc.faculty_id, lc.batch_id, lc.scheduled_at,
-             COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) as end_at,
+             COALESCE(lc.end_at, lc.scheduled_at::timestamptz + (lc.duration_minutes * INTERVAL '1 minute')) as end_at,
              lc.duration_minutes, lc.recording_url, lc.description,
              c.title as course_title, u.full_name as faculty_name, b.name as batch_name,
              CASE
                WHEN lc.status = 'cancelled' THEN 'cancelled'
-               WHEN NOW() < lc.scheduled_at THEN 'upcoming'
-               WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 'live'
+               WHEN NOW() < lc.scheduled_at::timestamptz THEN 'upcoming'
+               WHEN NOW() >= lc.scheduled_at::timestamptz AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at::timestamptz + (lc.duration_minutes * INTERVAL '1 minute')) THEN 'live'
                ELSE 'completed'
              END as status
       FROM live_classes lc
@@ -893,11 +893,11 @@ router.get('/live-classes', asyncHandler(async (req, res) => {
       WHERE lc.status != 'cancelled'
       ORDER BY
         CASE
-          WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 0
-          WHEN NOW() < lc.scheduled_at THEN 1
+          WHEN NOW() >= lc.scheduled_at::timestamptz AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at::timestamptz + (lc.duration_minutes * INTERVAL '1 minute')) THEN 0
+          WHEN NOW() < lc.scheduled_at::timestamptz THEN 1
           ELSE 2
         END,
-        lc.scheduled_at ASC
+        lc.scheduled_at::timestamptz ASC
     `, [sid]));
   res.json(classes);
 }));
@@ -923,7 +923,7 @@ router.get('/live-classes/:id/join', asyncHandler(async (req, res) => {
     duration_minutes: number;
     status: string;
   }>(
-    `SELECT *, COALESCE(end_at, scheduled_at + (duration_minutes || ' minutes')::interval) as end_at
+    `SELECT *, COALESCE(end_at, scheduled_at::timestamptz + (duration_minutes * INTERVAL '1 minute')) as end_at
      FROM live_classes WHERE id = ?`,
     [lcId]
   );
