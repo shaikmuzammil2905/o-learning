@@ -56,16 +56,16 @@ export function PrivacyPolicyPage() {
             <ul className="list-disc pl-5 space-y-1.5">
               <li>To deliver enrolled courses, track completion progress, grade assessments, and issue QR-verified certificates.</li>
               <li>To send important platform notifications such as payment confirmations, live class schedules, and exam updates.</li>
-              <li>Your account data is stored in our secured PostgreSQL database on AWS EC2, and course media is served via AWS S3.</li>
+              <li>Your account data and learning materials are protected on encrypted, secure cloud infrastructure with strict access controls.</li>
               <li>We never sell or rent your personal contact information to third-party marketers.</li>
             </ul>
           </div>
 
           <div>
-            <h2 className="font-display font-bold text-lg text-[#002B7A] mb-2">4. Cookies &amp; Authentication</h2>
+            <h2 className="font-display font-bold text-lg text-[#002B7A] mb-2">4. Cookies &amp; Session Security</h2>
             <p>
-              We use secure HTTP-only authentication cookies (<code>olp_token</code>) to keep your session signed in
-              safely, along with local browser storage solely for referral attribution and UI preferences.
+              We use secure, encrypted HTTP-only session cookies to keep your account signed in safely, along with local
+              browser storage solely for referral attribution and display preferences.
             </p>
           </div>
 
