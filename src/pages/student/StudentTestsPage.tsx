@@ -287,6 +287,46 @@ export function StudentTestsPage() {
               })}
             </div>
           )}
+
+          {/* Standalone Test Results Table (excludes course chapter quizzes) */}
+          {attempts.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="p-5 border-b border-slate-200">
+                <h2 className="font-display font-bold text-lg text-[#002B7A]">My Recent Test Results</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Scores earned from your standalone tests &amp; mock exams</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                      <th className="px-5 py-3">Test</th>
+                      <th className="px-5 py-3">Score</th>
+                      <th className="px-5 py-3">Accuracy</th>
+                      <th className="px-5 py-3">Rank</th>
+                      <th className="px-5 py-3">Submitted</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {attempts.map((a) => (
+                      <tr key={a.id}>
+                        <td className="px-5 py-3.5 font-bold text-slate-900">{a.test_title}</td>
+                        <td className="px-5 py-3.5 font-bold text-[#0052CC]">
+                          {a.score} / {a.total_marks}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs">
+                            {a.percentage}%
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 font-bold text-[#FF7A00]">#{a.rank}</td>
+                        <td className="px-5 py-3.5 text-slate-500 text-xs">{formatDateTime(a.submitted_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
