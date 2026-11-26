@@ -5,6 +5,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Award,
+  BarChart2,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -40,6 +41,8 @@ import {
 import { DashboardLayout, type SidebarLink } from '../../components/DashboardLayout';
 import { LoadingState } from '../../components/ui/StateViews';
 import { AdminCourseModal, type CourseEditorInitial } from '../../components/admin/AdminCourseModal';
+import { CourseReportsModal } from '../../components/admin/CourseReportsModal';
+import { TestAttemptsModal } from '../../components/admin/TestAttemptsModal';
 import { AdminQuizModal, type QuizRow } from '../../components/admin/AdminQuizModal';
 import { ImageUploader } from '../../components/admin/ImageUploader';
 import { api } from '../../lib/api';
@@ -253,9 +256,13 @@ export function AdminPortal({ section }: { section: AdminSection }) {
   const [coursePage, setCoursePage] = useState(1);
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<CourseEditorInitial | null>(null);
+  const [courseReportsModalOpen, setCourseReportsModalOpen] = useState(false);
+  const [selectedCourseForReport, setSelectedCourseForReport] = useState<{ id: number; title: string } | null>(null);
 
   const [quizModalOpen, setQuizModalOpen] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<QuizRow | null>(null);
+  const [testAttemptsModalOpen, setTestAttemptsModalOpen] = useState(false);
+  const [selectedTestForReport, setSelectedTestForReport] = useState<{ id: number; title: string } | null>(null);
 
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [catForm, setCatForm] = useState({
@@ -1551,7 +1558,20 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                               <>₹{Number(c.discount_price ?? c.price ?? 0).toLocaleString('en-IN')}</>
                             )}
                           </td>
-                          <td className="py-3 px-3 font-semibold text-slate-300">{Number(c.enrollments_count || 0)}</td>
+                          <td className="py-3 px-3 font-semibold text-slate-300">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCourseForReport({ id: Number(c.id), title: String(c.title) });
+                                setCourseReportsModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 font-bold text-[11px] cursor-pointer transition border border-blue-500/30"
+                              title="View Enrolled Learners & Test Marks"
+                            >
+                              <Users className="h-3 w-3" />
+                              {Number(c.enrollments_count || 0)} Enrolled
+                            </button>
+                          </td>
                           <td className="py-3 px-3">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -1565,6 +1585,17 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                           </td>
                           <td className="py-3 px-4">
                             <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                title="Enrolled Learners & Test Analytics Report"
+                                onClick={() => {
+                                  setSelectedCourseForReport({ id: Number(c.id), title: String(c.title) });
+                                  setCourseReportsModalOpen(true);
+                                }}
+                                className="rounded-lg bg-purple-500/15 p-1.5 text-purple-300 hover:bg-purple-500/25 cursor-pointer"
+                              >
+                                <BarChart2 className="h-3.5 w-3.5" />
+                              </button>
                               <Link
                                 to={`/courses/${c.slug}`}
                                 target="_blank"
@@ -2012,7 +2043,18 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
-                      <span className="text-[11px] text-slate-400">{q.attempts_count || 0} attempts</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTestForReport({ id: Number(q.id), title: String(q.title) });
+                          setTestAttemptsModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 font-bold text-[11px] cursor-pointer transition border border-purple-500/30"
+                        title="View All Student Submissions & Marks"
+                      >
+                        <BarChart2 className="h-3 w-3" />
+                        {q.attempts_count || 0} Submissions / Reports
+                      </button>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -3266,6 +3308,28 @@ export function AdminPortal({ section }: { section: AdminSection }) {
           refreshPublicSite();
           broadcastPlatformUpdate('quiz');
           loadData(true);
+        }}
+      />
+
+      {/* ENROLLED LEARNERS PERFORMANCE & TEST REPORTS MODAL */}
+      <CourseReportsModal
+        open={courseReportsModalOpen}
+        courseId={selectedCourseForReport?.id ?? null}
+        courseTitle={selectedCourseForReport?.title}
+        onClose={() => {
+          setCourseReportsModalOpen(false);
+          setSelectedCourseForReport(null);
+        }}
+      />
+
+      {/* TEST SUBMISSIONS INSPECTOR MODAL */}
+      <TestAttemptsModal
+        open={testAttemptsModalOpen}
+        testId={selectedTestForReport?.id ?? null}
+        testTitle={selectedTestForReport?.title}
+        onClose={() => {
+          setTestAttemptsModalOpen(false);
+          setSelectedTestForReport(null);
         }}
       />
 

@@ -511,6 +511,23 @@ export async function initDatabase(): Promise<void> {
   await safeAddCol('tests', 'certificate_enabled INTEGER NOT NULL DEFAULT 1');
   await safeAddCol('tests', "expiry_date TEXT DEFAULT ''");
   await safeAddCol('tests', 'max_attempts INTEGER NOT NULL DEFAULT 3');
+  await safeAddCol('courses', "timeline TEXT NOT NULL DEFAULT '3 Months'");
+  await safeAddCol('courses', 'original_price DOUBLE PRECISION');
+  await safeAddCol('courses', "requirements_json TEXT NOT NULL DEFAULT '[]'");
+  await safeAddCol('courses', "learning_outcomes_json TEXT NOT NULL DEFAULT '[]'");
+  await safeAddCol('courses', "meta_title TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('courses', "meta_description TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('courses', "meta_keywords TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('lessons', "pdf_url TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('lessons', "pdf_title TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('lessons', "pdf_size TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('lessons', "duration_text TEXT NOT NULL DEFAULT ''");
+  await safeAddCol('lessons', "video_source TEXT NOT NULL DEFAULT 's3'");
+  await safeAddCol('tests', 'module_id INTEGER REFERENCES modules(id) ON DELETE CASCADE');
+  await safeAddCol('tests', 'lesson_id INTEGER REFERENCES lessons(id) ON DELETE CASCADE');
+  await safeAddCol('tests', "test_type TEXT NOT NULL DEFAULT 'dedicated_exam'");
+  await safeAddCol('enrollments', "downloaded_notes_json TEXT NOT NULL DEFAULT '[]'");
+  await safeAddCol('enrollments', "completed_quizzes_json TEXT NOT NULL DEFAULT '[]'");
 
   const userCountRow = await dbGet<{ c: number }>('SELECT COUNT(*) as c FROM users');
   if ((userCountRow?.c ?? 0) === 0) {

@@ -28,11 +28,17 @@ export interface Lesson {
   lesson_type: 'video' | 'material' | 'quiz' | 'assignment';
   video_url: string;
   material_url: string;
+  pdf_url?: string;
+  pdf_title?: string;
+  pdf_size?: string;
   duration_minutes: number;
+  duration_text?: string;
+  video_source?: string;
   content_text: string;
   is_preview: number;
   sort_order: number;
   unlocked?: boolean;
+  quiz?: TestItem;
 }
 
 export interface CourseModule {
@@ -58,8 +64,10 @@ export interface Course {
   icon_color: string;
   level: string;
   duration: string;
+  timeline?: string;
   price: number;
   discount_price: number | null;
+  original_price?: number | null;
   is_free: number;
   faculty_id: number | null;
   faculty_name?: string;
@@ -69,6 +77,10 @@ export interface Course {
   faculty_experience?: number;
   faculty_qualifications?: string;
   what_you_learn: string[];
+  requirements?: string[];
+  meta_title?: string;
+  meta_description?: string;
+  meta_keywords?: string;
   faqs: Array<{ q: string; a: string }>;
   is_published: number;
   modules_count?: number;
@@ -152,6 +164,9 @@ export interface TestItem {
   negative_marks: number;
   difficulty: 'Easy' | 'Medium' | 'Hard';
   expiry_date?: string;
+  test_type?: 'dedicated_exam' | 'chapter_quiz';
+  module_id?: number | null;
+  lesson_id?: number | null;
   is_published: number;
   questions_count?: number;
   attempts_count?: number;

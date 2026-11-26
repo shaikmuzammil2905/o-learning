@@ -7,11 +7,14 @@ import {
   ChevronRight,
   Download,
   Eye,
+  ExternalLink,
   FileCheck2,
+  FileQuestion,
   FileText,
   Lock,
   PlayCircle,
   Printer,
+  RotateCcw,
   Sparkles,
   Volume2,
   X,
@@ -55,7 +58,44 @@ export function CourseLearningPage() {
   const [saving, setSaving] = useState(false);
   const [previewNote, setPreviewNote] = useState<NoteItem | null>(null);
   const [downloadMsg, setDownloadMsg] = useState('');
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
+  const [quizResult, setQuizResult] = useState<any>(null);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [retakingQuiz, setRetakingQuiz] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Reset quiz states when active lesson changes
+  useEffect(() => {
+    setQuizAnswers({});
+    setQuizResult(null);
+    setRetakingQuiz(false);
+  }, [activeLesson?.id]);
+
+  const handleDownloadChapterPdf = async (pdfUrl: string, lessonId: number) => {
+    if (data?.course?.id) {
+      api(`/api/student/learn/${data.course.id}/lessons/${lessonId}/download-notes`, { method: 'POST' }).catch(() => {});
+    }
+    window.open(pdfUrl, '_blank');
+  };
+
+  const handleSubmitChapterQuiz = async () => {
+    if (!activeLesson?.quiz || !data?.course?.id) return;
+    setSubmittingQuiz(true);
+    try {
+      const res = await api<any>(`/api/student/learn/${data.course.id}/lessons/${activeLesson.id}/quiz/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ answers: quizAnswers, time_taken_seconds: 60 }),
+      });
+      setQuizResult(res);
+      setRetakingQuiz(false);
+      // Reload course data to update completion progress
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to submit quiz.');
+    } finally {
+      setSubmittingQuiz(false);
+    }
+  };
 
   const load = () => {
     setLoading(true);
@@ -244,6 +284,248 @@ export function CourseLearningPage() {
             </div>
           ) : null}
 
+          {/* CHAPTER PDF STUDY NOTES (Your Addition #1) */}
+          {activeLesson && (activeLesson.pdf_url || (activeLesson as any).material_url) ? (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-bold text-base text-slate-900">
+                      {(activeLesson as any).pdf_title || `${activeLesson.title} — Study Notes`}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {(activeLesson as any).pdf_size || '3.2 MB'} · Official downloadable notes for this chapter
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownloadChapterPdf(
+                        (activeLesson as any).pdf_url || (activeLesson as any).material_url,
+                        activeLesson.id
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" /> Download Chapter Notes
+                  </button>
+                  <a
+                    href={(activeLesson as any).pdf_url || (activeLesson as any).material_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-500" /> View Online
+                  </a>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* CHAPTER ASSESSMENT QUIZ & TEST (Your Addition #2) */}
+          {activeLesson && (activeLesson as any).quiz ? (
+            (() => {
+              const qz = (activeLesson as any).quiz;
+              const pastAttempt = qz.attempt;
+              const activeResult = quizResult;
+              const hasCompleted = (pastAttempt || activeResult) && !retakingQuiz;
+              const displayAttempt = activeResult || pastAttempt;
+
+              return (
+                <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold uppercase tracking-wider">
+                          Chapter Test
+                        </span>
+                        <h3 className="font-display font-bold text-lg text-slate-900">{qz.title || 'Chapter Assessment'}</h3>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Test your understanding of the concepts covered in this chapter before moving forward.
+                      </p>
+                    </div>
+
+                    {hasCompleted && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRetakingQuiz(true);
+                          setQuizResult(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-bold transition cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Retake Test
+                      </button>
+                    )}
+                  </div>
+
+                  {/* SCORE REPORT CARD */}
+                  {hasCompleted ? (
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border border-purple-200/80">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                displayAttempt.passed
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                  : 'bg-rose-100 text-rose-800 border border-rose-200'
+                              }`}
+                            >
+                              {displayAttempt.passed ? '✓ PASSED' : 'NEEDS REVISION'}
+                            </span>
+                            <h4 className="font-display font-bold text-lg text-slate-900 mt-1">
+                              {displayAttempt.passed
+                                ? 'Great job! You passed this chapter test.'
+                                : 'Review the chapter notes & try again to improve your score.'}
+                            </h4>
+                          </div>
+
+                          <div className="flex items-center gap-4 text-center">
+                            <div className="bg-white/90 px-3.5 py-2 rounded-xl shadow-xs border border-purple-100">
+                              <p className="text-[10px] text-slate-500 font-semibold uppercase">Marks Got</p>
+                              <p className="font-display font-extrabold text-base text-emerald-600">
+                                {displayAttempt.marks_got ?? displayAttempt.score} / {qz.total_marks || displayAttempt.total_marks}
+                              </p>
+                            </div>
+                            <div className="bg-white/90 px-3.5 py-2 rounded-xl shadow-xs border border-purple-100">
+                              <p className="text-[10px] text-slate-500 font-semibold uppercase">Lost</p>
+                              <p className="font-display font-extrabold text-base text-rose-600">
+                                -{displayAttempt.marks_lost ?? Math.max(0, qz.total_marks - displayAttempt.score)}
+                              </p>
+                            </div>
+                            <div className="bg-white/90 px-3.5 py-2 rounded-xl shadow-xs border border-purple-100">
+                              <p className="text-[10px] text-slate-500 font-semibold uppercase">% Gained</p>
+                              <p className="font-display font-extrabold text-base text-purple-700 font-mono">
+                                {displayAttempt.percentage_gained ?? Math.round(displayAttempt.percentage)}%
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Question Breakdown with Explanations */}
+                      {displayAttempt.breakdown && (
+                        <div className="space-y-3 pt-2">
+                          <h5 className="font-bold text-xs uppercase text-slate-500 tracking-wider">
+                            Answer Explanations &amp; Review
+                          </h5>
+                          {displayAttempt.breakdown.map((b: any, bIdx: number) => (
+                            <div
+                              key={bIdx}
+                              className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
+                                b.is_correct
+                                  ? 'bg-emerald-50/50 border-emerald-200'
+                                  : 'bg-rose-50/50 border-rose-200'
+                              }`}
+                            >
+                              <p className="font-bold text-slate-900">
+                                {bIdx + 1}. {b.question_text}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                                <span className={b.is_correct ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                                  Your Answer: {b.chosen_answer || 'None'}
+                                </span>
+                                {!b.is_correct && (
+                                  <span className="text-emerald-700 font-bold">
+                                    Correct: {b.correct_answer}
+                                  </span>
+                                )}
+                              </div>
+                              {b.explanation && (
+                                <p className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
+                                  <span className="font-semibold">Explanation:</span> {b.explanation}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* INTERACTIVE CHAPTER QUIZ RUNNER */
+                    <div className="space-y-5">
+                      <div className="flex items-center gap-4 text-xs text-slate-500">
+                        <span className="flex items-center gap-1 font-semibold text-slate-700">
+                          <FileQuestion className="w-3.5 h-3.5 text-purple-600" />
+                          {qz.questions?.length || 0} Questions
+                        </span>
+                        <span className="flex items-center gap-1 font-semibold text-slate-700">
+                          <Clock className="w-3.5 h-3.5 text-[#FF7A00]" />
+                          {qz.duration_minutes || 15} Mins
+                        </span>
+                        <span className="font-semibold text-purple-700">
+                          Pass: {qz.pass_marks || 2} / {qz.total_marks || 4} Marks
+                        </span>
+                      </div>
+
+                      <div className="space-y-4">
+                        {(qz.questions || []).map((qst: any, qIdx: number) => (
+                          <div key={qst.id || qIdx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <p className="font-bold text-xs text-slate-900 leading-snug">
+                              {qIdx + 1}. {qst.question_text}
+                            </p>
+                            <div className="space-y-2">
+                              {(qst.options || []).map((opt: string, oIdx: number) => {
+                                const isChecked = quizAnswers[String(qst.id)] === opt;
+                                return (
+                                  <label
+                                    key={oIdx}
+                                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                                      isChecked
+                                        ? 'bg-purple-50 border-purple-400 text-purple-900 font-bold'
+                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`ch-quiz-${qst.id}`}
+                                      checked={isChecked}
+                                      onChange={() =>
+                                        setQuizAnswers((prev) => ({
+                                          ...prev,
+                                          [String(qst.id)]: opt,
+                                        }))
+                                      }
+                                      className="accent-purple-600 cursor-pointer"
+                                    />
+                                    <span>{opt}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={submittingQuiz}
+                        onClick={handleSubmitChapterQuiz}
+                        className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs transition shadow-md shadow-purple-600/20 cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                      >
+                        {submittingQuiz ? (
+                          'Submitting & Grading Test...'
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" /> Submit Chapter Test Now
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : null}
+
           {/* COURSE NOTES SECTION (Requirement 1: Course Completion & PDF Notes Download System) */}
           <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -424,9 +706,23 @@ export function CourseLearningPage() {
                           )}
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold leading-snug">{lesson.title}</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5 capitalize">
-                              {lesson.lesson_type} · {lesson.duration_minutes}m
-                            </p>
+                            <div className="flex items-center gap-1.5 mt-1 text-[10px]">
+                              <span className="text-slate-400 capitalize">
+                                {lesson.lesson_type} · {lesson.duration_minutes}m
+                              </span>
+                              {(lesson as any).pdf_url && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 font-semibold">
+                                  PDF
+                                </span>
+                              )}
+                              {(lesson as any).quiz && (
+                                <span className={`px-1.5 py-0.2 rounded font-semibold ${
+                                  (lesson as any).quiz.attempt ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-purple-700'
+                                }`}>
+                                  {(lesson as any).quiz.attempt ? 'Quiz ✓' : 'Quiz'}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </button>
                       );

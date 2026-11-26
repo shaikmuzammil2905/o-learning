@@ -635,6 +635,8 @@ router.get('/courses', asyncHandler(async (_req, res) => {
     courses.map((c) => ({
       ...c,
       what_you_learn: JSON.parse(String(c.what_you_learn_json || '[]')),
+      requirements: JSON.parse(String(c.requirements_json || '[]')),
+      learning_outcomes: JSON.parse(String(c.learning_outcomes_json || c.what_you_learn_json || '[]')),
       faqs: JSON.parse(String(c.faqs_json || '[]')),
     }))
   );
@@ -653,14 +655,21 @@ router.post('/courses', asyncHandler(async (req, res) => {
     instructor_image = '',
     level = 'Beginner to Advanced',
     duration = '12 Weeks',
+    timeline = '3 Months',
     language = 'English / Hindi',
     prerequisites = 'None',
     price = 1999,
     discount_price = null,
+    original_price = null,
     is_free = 0,
     featured = 0,
     faculty_id = null,
     what_you_learn = [],
+    requirements = [],
+    learning_outcomes = [],
+    meta_title = '',
+    meta_description = '',
+    meta_keywords = '',
     faqs = [],
     is_published = 1,
   } = req.body || {};
@@ -680,10 +689,12 @@ router.post('/courses', asyncHandler(async (req, res) => {
       INSERT INTO courses (
         slug, category_id, title, short_description, description,
         thumbnail_url, banner_image, preview_image, instructor_image,
-        level, duration, language, prerequisites,
-        price, discount_price, is_free, featured, faculty_id,
-        what_you_learn_json, faqs_json, is_published, display_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 99)
+        level, duration, timeline, language, prerequisites,
+        price, discount_price, original_price, is_free, featured, faculty_id,
+        what_you_learn_json, requirements_json, learning_outcomes_json,
+        meta_title, meta_description, meta_keywords,
+        faqs_json, is_published, display_order
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 99)
      RETURNING id`, [slug,
       category_id ? Number(category_id) : null,
       String(title).trim(),
@@ -695,14 +706,21 @@ router.post('/courses', asyncHandler(async (req, res) => {
       instructor_image,
       level,
       duration,
+      timeline,
       language,
       prerequisites,
       Number(price) || 0,
       discount_price !== null && discount_price !== '' ? Number(discount_price) : null,
+      original_price !== null && original_price !== '' ? Number(original_price) : null,
       is_free ? 1 : 0,
       featured ? 1 : 0,
       faculty_id ? Number(faculty_id) : null,
       JSON.stringify(what_you_learn),
+      JSON.stringify(requirements),
+      JSON.stringify(learning_outcomes.length ? learning_outcomes : what_you_learn),
+      meta_title,
+      meta_description,
+      meta_keywords,
       JSON.stringify(faqs),
       is_published !== undefined && is_published !== null ? (is_published ? 1 : 0) : 1]));
 
@@ -727,14 +745,21 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
         instructor_image = COALESCE(?, instructor_image),
         level = COALESCE(?, level),
         duration = COALESCE(?, duration),
+        timeline = COALESCE(?, timeline),
         language = COALESCE(?, language),
         prerequisites = COALESCE(?, prerequisites),
         price = COALESCE(?, price),
         discount_price = ?,
+        original_price = ?,
         is_free = COALESCE(?, is_free),
         featured = COALESCE(?, featured),
         faculty_id = COALESCE(?, faculty_id),
         what_you_learn_json = COALESCE(?, what_you_learn_json),
+        requirements_json = COALESCE(?, requirements_json),
+        learning_outcomes_json = COALESCE(?, learning_outcomes_json),
+        meta_title = COALESCE(?, meta_title),
+        meta_description = COALESCE(?, meta_description),
+        meta_keywords = COALESCE(?, meta_keywords),
         faqs_json = COALESCE(?, faqs_json),
         is_published = COALESCE(?, is_published)
     WHERE id = ?
@@ -749,16 +774,25 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
     b.instructor_image ?? null,
     b.level ?? null,
     b.duration ?? null,
+    b.timeline ?? null,
     b.language ?? null,
     b.prerequisites ?? null,
     b.price !== undefined ? Number(b.price) : null,
     b.discount_price !== undefined && b.discount_price !== '' && b.discount_price !== null
       ? Number(b.discount_price)
       : null,
+    b.original_price !== undefined && b.original_price !== '' && b.original_price !== null
+      ? Number(b.original_price)
+      : null,
     b.is_free !== undefined ? (b.is_free ? 1 : 0) : null,
     b.featured !== undefined ? (b.featured ? 1 : 0) : null,
     b.faculty_id !== undefined ? (b.faculty_id ? Number(b.faculty_id) : null) : null,
     b.what_you_learn ? JSON.stringify(b.what_you_learn) : null,
+    b.requirements ? JSON.stringify(b.requirements) : null,
+    b.learning_outcomes ? JSON.stringify(b.learning_outcomes) : null,
+    b.meta_title ?? null,
+    b.meta_description ?? null,
+    b.meta_keywords ?? null,
     b.faqs ? JSON.stringify(b.faqs) : null,
     b.is_published !== undefined ? (b.is_published ? 1 : 0) : null,
     id]));
@@ -862,6 +896,376 @@ router.post('/courses/:id/lessons', asyncHandler(async (req, res) => {
 router.delete('/lessons/:lessonId', asyncHandler(async (req, res) => {
   (await dbRun('DELETE FROM lessons WHERE id = ?', [Number(req.params.lessonId)]));
   res.json({ ok: true });
+}));
+
+// Full Course Wizard Details (Step 1 to 5)
+router.get('/courses/:id/full', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const course = (await dbGet('SELECT * FROM courses WHERE id = ?', [cid])) as Record<string, any> | undefined;
+  if (!course) {
+    res.status(404).json({ error: 'Course not found.' });
+    return;
+  }
+
+  const modules = (await dbAll('SELECT * FROM modules WHERE course_id = ? ORDER BY sort_order ASC, id ASC', [cid])) as Array<Record<string, any>>;
+  const lessons = (await dbAll('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC', [cid])) as Array<Record<string, any>>;
+  const quizzes = (await dbAll("SELECT * FROM tests WHERE course_id = ? AND test_type = 'chapter_quiz'", [cid])) as Array<Record<string, any>>;
+
+  const quizIds = quizzes.map((q) => Number(q.id));
+  const questions = quizIds.length > 0
+    ? ((await dbAll(`SELECT * FROM questions WHERE test_id IN (${quizIds.join(',')}) ORDER BY sort_order ASC, id ASC`)) as Array<Record<string, any>>)
+    : [];
+
+  const quizzesWithQs = quizzes.map((q) => ({
+    ...q,
+    questions: questions
+      .filter((qst) => Number(qst.test_id) === Number(q.id))
+      .map((qst) => ({
+        ...qst,
+        options: (() => {
+          try {
+            const parsed = JSON.parse(qst.options_json || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })(),
+      })),
+  }));
+
+  const modulesWithLessons = modules.map((m) => ({
+    ...m,
+    lessons: lessons
+      .filter((l) => Number(l.module_id) === Number(m.id))
+      .map((l) => ({
+        ...l,
+        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id) || (Number(q.module_id) === Number(m.id) && !q.lesson_id)) || null,
+      })),
+  }));
+
+  res.json({
+    course: {
+      ...course,
+      what_you_learn: JSON.parse(String(course.what_you_learn_json || '[]')),
+      requirements: JSON.parse(String(course.requirements_json || '[]')),
+      learning_outcomes: JSON.parse(String(course.learning_outcomes_json || course.what_you_learn_json || '[]')),
+      faqs: JSON.parse(String(course.faqs_json || '[]')),
+    },
+    sections: modulesWithLessons,
+  });
+}));
+
+// Save Entire Curriculum (Sections, Lessons with Video/PDF, and Chapter Quizzes with Q&As)
+router.put('/courses/:id/curriculum-full', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const { sections = [] } = req.body || {};
+
+  // Track existing module IDs to delete removed ones
+  const existingModules = (await dbAll<{ id: number }>('SELECT id FROM modules WHERE course_id = ?', [cid])) || [];
+  const keepModuleIds = new Set<number>();
+
+  for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+    const sec = sections[sIdx];
+    let modId = sec.id ? Number(sec.id) : null;
+
+    if (modId) {
+      await dbRun('UPDATE modules SET title = ?, description = ?, sort_order = ? WHERE id = ? AND course_id = ?', [
+        String(sec.title || `Section ${sIdx + 1}`).trim(),
+        String(sec.description || '').trim(),
+        sIdx + 1,
+        modId,
+        cid,
+      ]);
+      keepModuleIds.add(modId);
+    } else {
+      const insMod = await dbRun(
+        'INSERT INTO modules (course_id, title, description, sort_order) VALUES (?, ?, ?, ?) RETURNING id',
+        [cid, String(sec.title || `Section ${sIdx + 1}`).trim(), String(sec.description || '').trim(), sIdx + 1]
+      );
+      modId = Number(insMod.lastInsertRowid);
+      keepModuleIds.add(modId);
+    }
+
+    // Process lessons under this section
+    const existingLessons = (await dbAll<{ id: number }>('SELECT id FROM lessons WHERE module_id = ?', [modId])) || [];
+    const keepLessonIds = new Set<number>();
+    const lessonsList = Array.isArray(sec.lessons) ? sec.lessons : [];
+
+    for (let lIdx = 0; lIdx < lessonsList.length; lIdx++) {
+      const les = lessonsList[lIdx];
+      let lesId = les.id ? Number(les.id) : null;
+      const lesTitle = String(les.title || `Lesson ${lIdx + 1}`).trim();
+      const videoUrl = String(les.video_url || '').trim();
+      const pdfUrl = String(les.pdf_url || '').trim();
+      const pdfTitle = String(les.pdf_title || (pdfUrl ? `${lesTitle} Notes` : '')).trim();
+      const pdfSize = String(les.pdf_size || '2.5 MB').trim();
+      const durMins = Number(les.duration_minutes) || 20;
+      const durText = String(les.duration_text || `${durMins}:00`).trim();
+      const isPreview = les.is_preview ? 1 : 0;
+      const contentText = String(les.content_text || '').trim();
+
+      if (lesId) {
+        await dbRun(
+          `UPDATE lessons
+           SET title = ?, video_url = ?, material_url = ?, pdf_url = ?, pdf_title = ?, pdf_size = ?,
+               duration_minutes = ?, duration_text = ?, is_preview = ?, content_text = ?, sort_order = ?
+           WHERE id = ? AND module_id = ?`,
+          [lesTitle, videoUrl, pdfUrl, pdfUrl, pdfTitle, pdfSize, durMins, durText, isPreview, contentText, lIdx + 1, lesId, modId]
+        );
+        keepLessonIds.add(lesId);
+      } else {
+        const insLes = await dbRun(
+          `INSERT INTO lessons (
+             module_id, course_id, title, lesson_type, video_url, material_url,
+             pdf_url, pdf_title, pdf_size, duration_minutes, duration_text, is_preview, content_text, sort_order
+           ) VALUES (?, ?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          [modId, cid, lesTitle, videoUrl, pdfUrl, pdfUrl, pdfTitle, pdfSize, durMins, durText, isPreview, contentText, lIdx + 1]
+        );
+        lesId = Number(insLes.lastInsertRowid);
+        keepLessonIds.add(lesId);
+      }
+
+      // Process Chapter Quiz & Questions if provided
+      if (les.quiz && Array.isArray(les.quiz.questions) && les.quiz.questions.length > 0) {
+        const qz = les.quiz;
+        let quizId = qz.id ? Number(qz.id) : null;
+        const qzTitle = String(qz.title || `${lesTitle} Quiz`).trim();
+        const qzDur = Number(qz.duration_minutes) || 15;
+        const qzPass = Number(qz.pass_marks) || Math.max(1, Math.round(qz.questions.length * 0.6));
+        const qzTotal = qz.questions.reduce((sum: number, q: any) => sum + (Number(q.marks) || 1), 0);
+
+        if (quizId) {
+          await dbRun(
+            `UPDATE tests
+             SET title = ?, duration_minutes = ?, total_marks = ?, pass_marks = ?, course_id = ?, module_id = ?, lesson_id = ?, test_type = 'chapter_quiz', is_published = 1
+             WHERE id = ?`,
+            [qzTitle, qzDur, qzTotal, qzPass, cid, modId, lesId, quizId]
+          );
+        } else {
+          // Check if one already exists for this lesson
+          const existingQuiz = await dbGet<{ id: number }>(
+            "SELECT id FROM tests WHERE lesson_id = ? AND test_type = 'chapter_quiz'",
+            [lesId]
+          );
+          if (existingQuiz) {
+            quizId = existingQuiz.id;
+            await dbRun(
+              `UPDATE tests
+               SET title = ?, duration_minutes = ?, total_marks = ?, pass_marks = ?, course_id = ?, module_id = ?, lesson_id = ?, test_type = 'chapter_quiz', is_published = 1
+               WHERE id = ?`,
+              [qzTitle, qzDur, qzTotal, qzPass, cid, modId, lesId, quizId]
+            );
+          } else {
+            const insQuiz = await dbRun(
+              `INSERT INTO tests (
+                 title, course_id, module_id, lesson_id, description, duration_minutes, total_marks, pass_marks,
+                 negative_marks, difficulty, test_type, is_published, max_attempts
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'Medium', 'chapter_quiz', 1, 5) RETURNING id`,
+              [qzTitle, cid, modId, lesId, `Quiz for ${lesTitle}`, qzDur, qzTotal, qzPass]
+            );
+            quizId = Number(insQuiz.lastInsertRowid);
+          }
+        }
+
+        // Re-sync questions for this quiz
+        await dbRun('DELETE FROM questions WHERE test_id = ?', [quizId]);
+        for (let qIdx = 0; qIdx < qz.questions.length; qIdx++) {
+          const qst = qz.questions[qIdx];
+          const qText = String(qst.question_text || `Question ${qIdx + 1}`).trim();
+          const qOpts = Array.isArray(qst.options) ? qst.options : ['Option A', 'Option B', 'Option C', 'Option D'];
+          const qAns = String(qst.correct_answer || qOpts[0] || '').trim();
+          const qMarks = Number(qst.marks) || 1;
+          const qExp = String(qst.explanation || '').trim();
+
+          await dbRun(
+            `INSERT INTO questions (test_id, question_text, options_json, correct_answer, marks, explanation, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [quizId, qText, JSON.stringify(qOpts), qAns, qMarks, qExp, qIdx + 1]
+          );
+        }
+      }
+    }
+
+    // Delete removed lessons
+    for (const exL of existingLessons) {
+      if (!keepLessonIds.has(exL.id)) {
+        await dbRun('DELETE FROM lessons WHERE id = ?', [exL.id]);
+        await dbRun("DELETE FROM tests WHERE lesson_id = ? AND test_type = 'chapter_quiz'", [exL.id]);
+      }
+    }
+  }
+
+  // Delete removed modules
+  for (const exM of existingModules) {
+    if (!keepModuleIds.has(exM.id)) {
+      await dbRun('DELETE FROM modules WHERE id = ?', [exM.id]);
+    }
+  }
+
+  res.json({ ok: true, message: 'Curriculum successfully saved.' });
+}));
+
+// Course Enrolled Learners Performance & Test Reports
+router.get('/courses/:id/reports', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const course = (await dbGet('SELECT id, title, slug FROM courses WHERE id = ?', [cid])) as
+    | { id: number; title: string; slug: string }
+    | undefined;
+
+  if (!course) {
+    res.status(404).json({ error: 'Course not found.' });
+    return;
+  }
+
+  const totalModules = ((await dbGet('SELECT COUNT(*) as c FROM modules WHERE course_id = ?', [cid])) as { c: number }).c;
+  const totalLessons = ((await dbGet('SELECT COUNT(*) as c FROM lessons WHERE course_id = ?', [cid])) as { c: number }).c;
+
+  const enrollments = (await dbAll(`
+    SELECT e.id as enrollment_id, e.student_id, e.progress_percent, e.status, e.created_at as enrolled_at,
+           e.completed_lessons_json, e.downloaded_notes_json, e.completed_quizzes_json,
+           u.full_name, u.email, u.mobile
+    FROM enrollments e
+    JOIN users u ON u.id = e.student_id
+    WHERE e.course_id = ?
+    ORDER BY e.created_at DESC
+  `, [cid])) as Array<Record<string, any>>;
+
+  const learnerReports = await Promise.all(
+    enrollments.map(async (enr) => {
+      const sid = Number(enr.student_id);
+      const completedLessons: number[] = (() => {
+        try {
+          const parsed = JSON.parse(enr.completed_lessons_json || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      const downloadedNotes: number[] = (() => {
+        try {
+          const parsed = JSON.parse(enr.downloaded_notes_json || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      // 1. Chapter-Wise Quizzes taken for this course
+      const chapterAttempts = (await dbAll(`
+        SELECT ta.id, ta.test_id, t.title as test_title, t.module_id, t.lesson_id,
+               ta.score, ta.total_marks, ta.percentage, ta.time_taken_seconds,
+               ta.correct_count, ta.wrong_count, ta.unanswered_count,
+               (ta.score >= t.pass_marks) as passed, ta.submitted_at
+        FROM test_attempts ta
+        JOIN tests t ON t.id = ta.test_id
+        WHERE ta.student_id = ? AND (t.course_id = ? OR t.module_id IN (SELECT id FROM modules WHERE course_id = ?))
+          AND t.test_type = 'chapter_quiz'
+        ORDER BY ta.submitted_at DESC
+      `, [sid, cid, cid])) as Array<Record<string, any>>;
+
+      // 2. Dedicated On-Page Tests & Mock Exams taken for this course
+      const dedicatedAttempts = (await dbAll(`
+        SELECT ta.id, ta.test_id, t.title as test_title,
+               ta.score, ta.total_marks, ta.percentage, ta.time_taken_seconds,
+               ta.correct_count, ta.wrong_count, ta.unanswered_count,
+               (ta.score >= t.pass_marks) as passed, ta.submitted_at
+        FROM test_attempts ta
+        JOIN tests t ON t.id = ta.test_id
+        WHERE ta.student_id = ? AND t.course_id = ? AND (t.test_type != 'chapter_quiz' OR t.test_type IS NULL)
+        ORDER BY ta.submitted_at DESC
+      `, [sid, cid])) as Array<Record<string, any>>;
+
+      // Calculate averages and metrics
+      const chapterScores = chapterAttempts.map((a) => Number(a.percentage || 0));
+      const avgChapterScore = chapterScores.length > 0
+        ? Math.round(chapterScores.reduce((sum, s) => sum + s, 0) / chapterScores.length)
+        : null;
+
+      const dedicatedScores = dedicatedAttempts.map((a) => Number(a.percentage || 0));
+      const avgDedicatedScore = dedicatedScores.length > 0
+        ? Math.round(dedicatedScores.reduce((sum, s) => sum + s, 0) / dedicatedScores.length)
+        : null;
+
+      const allScores = [...chapterScores, ...dedicatedScores];
+      const overallAvgScore = allScores.length > 0
+        ? Math.round(allScores.reduce((sum, s) => sum + s, 0) / allScores.length)
+        : null;
+
+      return {
+        enrollment_id: enr.enrollment_id,
+        student_id: sid,
+        full_name: enr.full_name,
+        email: enr.email,
+        mobile: enr.mobile,
+        enrolled_at: enr.enrolled_at,
+        progress_percent: enr.progress_percent,
+        completed_lessons_count: completedLessons.length,
+        total_lessons_count: totalLessons,
+        downloaded_notes_count: downloadedNotes.length,
+        chapter_quizzes_count: chapterAttempts.length,
+        avg_chapter_score: avgChapterScore,
+        chapter_attempts: chapterAttempts.map((a) => ({
+          ...a,
+          marks_got: a.score,
+          marks_lost: Math.max(0, a.total_marks - a.score),
+          percentage_gained: Math.round(a.percentage),
+        })),
+        dedicated_tests_count: dedicatedAttempts.length,
+        avg_dedicated_score: avgDedicatedScore,
+        dedicated_attempts: dedicatedAttempts.map((a) => ({
+          ...a,
+          marks_got: a.score,
+          marks_lost: Math.max(0, a.total_marks - a.score),
+          percentage_gained: Math.round(a.percentage),
+        })),
+        overall_avg_score: overallAvgScore,
+      };
+    })
+  );
+
+  res.json({
+    course,
+    total_modules: totalModules,
+    total_lessons: totalLessons,
+    learners: learnerReports,
+  });
+}));
+
+// Test Attempts / Submissions Inspector
+router.get('/tests/:testId/attempts', asyncHandler(async (req, res) => {
+  const tid = Number(req.params.testId);
+  const test = (await dbGet('SELECT * FROM tests WHERE id = ?', [tid])) as Record<string, any> | undefined;
+  if (!test) {
+    res.status(404).json({ error: 'Test not found.' });
+    return;
+  }
+
+  const attempts = (await dbAll(`
+    SELECT ta.*, u.full_name as student_name, u.email as student_email, u.mobile as student_mobile
+    FROM test_attempts ta
+    JOIN users u ON u.id = ta.student_id
+    WHERE ta.test_id = ?
+    ORDER BY ta.submitted_at DESC
+  `, [tid])) as Array<Record<string, any>>;
+
+  res.json({
+    test,
+    attempts: attempts.map((a) => ({
+      ...a,
+      answers: (() => {
+        try {
+          return JSON.parse(a.answers_json || '{}');
+        } catch {
+          return {};
+        }
+      })(),
+      marks_got: a.score,
+      marks_lost: Math.max(0, a.total_marks - a.score),
+      percentage_gained: Math.round(a.percentage),
+      passed: a.score >= test.pass_marks,
+    })),
+  });
 }));
 
 // PDF Notes Management

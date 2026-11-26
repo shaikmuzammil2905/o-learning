@@ -134,9 +134,68 @@ router.get('/learn/:courseId', asyncHandler(async (req, res) => {
     ? JSON.parse(String(enrollment.completed_lessons_json || '[]'))
     : [];
 
+  const completedQuizzes: number[] = enrollment
+    ? JSON.parse(String(enrollment.completed_quizzes_json || '[]'))
+    : [];
+
+  const downloadedNotes: number[] = enrollment
+    ? JSON.parse(String(enrollment.downloaded_notes_json || '[]'))
+    : [];
+
+  // Fetch chapter quizzes for this course
+  const quizzes = (await dbAll(
+    "SELECT id, title, lesson_id, module_id, duration_minutes, total_marks, pass_marks FROM tests WHERE course_id = ? AND test_type = 'chapter_quiz'",
+    [courseId]
+  )) as Array<Record<string, any>>;
+
+  const quizIds = quizzes.map((q) => Number(q.id));
+  const questions = quizIds.length > 0
+    ? ((await dbAll(`SELECT id, test_id, question_text, options_json, marks, sort_order FROM questions WHERE test_id IN (${quizIds.join(',')}) ORDER BY sort_order ASC, id ASC`)) as Array<Record<string, any>>)
+    : [];
+
+  const attempts = quizIds.length > 0
+    ? ((await dbAll(`SELECT * FROM test_attempts WHERE student_id = ? AND test_id IN (${quizIds.join(',')}) ORDER BY submitted_at DESC`, [sid])) as Array<Record<string, any>>)
+    : [];
+
+  const quizzesWithQs = quizzes.map((q) => {
+    const qAttempt = attempts.find((a) => Number(a.test_id) === Number(q.id));
+    return {
+      ...q,
+      attempt: qAttempt
+        ? {
+            id: qAttempt.id,
+            score: qAttempt.score,
+            total_marks: qAttempt.total_marks,
+            marks_got: qAttempt.score,
+            marks_lost: Math.max(0, qAttempt.total_marks - qAttempt.score),
+            percentage_gained: Math.round(qAttempt.percentage),
+            passed: qAttempt.score >= q.pass_marks,
+            submitted_at: qAttempt.submitted_at,
+          }
+        : null,
+      questions: questions
+        .filter((qst) => Number(qst.test_id) === Number(q.id))
+        .map((qst) => ({
+          id: qst.id,
+          test_id: qst.test_id,
+          question_text: qst.question_text,
+          options: safeParseOptions(qst.options_json),
+          marks: qst.marks,
+          sort_order: qst.sort_order,
+        })),
+    };
+  });
+
   const modulesWithLessons = modules.map((m) => ({
     ...m,
-    lessons: lessons.filter((l) => Number(l.module_id) === Number(m.id)),
+    lessons: lessons
+      .filter((l) => Number(l.module_id) === Number(m.id))
+      .map((l) => ({
+        ...l,
+        pdf_downloaded: downloadedNotes.includes(Number(l.id)),
+        quiz_completed: completedQuizzes.includes(Number(l.id)),
+        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id) || (Number(q.module_id) === Number(m.id) && !q.lesson_id)) || null,
+      })),
   }));
 
   const certificate = (await dbGet('SELECT * FROM certificates WHERE student_id = ? AND course_id = ?', [sid, courseId]));
@@ -145,11 +204,171 @@ router.get('/learn/:courseId', asyncHandler(async (req, res) => {
 
   res.json({
     course,
-    enrollment: enrollment ? { ...enrollment, completed_lessons: completedLessons } : null,
+    enrollment: enrollment ? {
+      ...enrollment,
+      completed_lessons: completedLessons,
+      completed_quizzes: completedQuizzes,
+      downloaded_notes: downloadedNotes,
+    } : null,
     modules: modulesWithLessons,
     notes,
     certificate: certificate || null,
   });
+}));
+
+// Submit Chapter-Wise Quiz
+router.post('/learn/:courseId/lessons/:lessonId/quiz/submit', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const courseId = Number(req.params.courseId);
+  const lessonId = Number(req.params.lessonId);
+  const { answers = {}, time_taken_seconds = 0 } = req.body || {};
+
+  const enrollment = await dbGet<{ id: number; completed_lessons_json: string; completed_quizzes_json: string }>(
+    'SELECT id, completed_lessons_json, completed_quizzes_json FROM enrollments WHERE student_id = ? AND course_id = ?',
+    [sid, courseId]
+  );
+
+  if (!enrollment && req.user!.role !== 'admin') {
+    res.status(403).json({ error: 'Enrollment required to submit chapter quiz.' });
+    return;
+  }
+
+  const quiz = (await dbGet(
+    "SELECT * FROM tests WHERE (lesson_id = ? OR course_id = ?) AND test_type = 'chapter_quiz'",
+    [lessonId, courseId]
+  )) as Record<string, any> | undefined;
+
+  if (!quiz) {
+    res.status(404).json({ error: 'Chapter quiz not found.' });
+    return;
+  }
+
+  const questions = (await dbAll('SELECT * FROM questions WHERE test_id = ? ORDER BY sort_order ASC, id ASC', [quiz.id])) as Array<Record<string, any>>;
+
+  let score = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let unansweredCount = 0;
+  const maxMarks = questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
+
+  const breakdown = questions.map((q) => {
+    const chosen = answers[String(q.id)] || '';
+    const isCorrect = String(chosen).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase();
+    const isAnswered = Boolean(chosen && String(chosen).trim());
+
+    if (isAnswered) {
+      if (isCorrect) {
+        score += Number(q.marks) || 1;
+        correctCount++;
+      } else {
+        wrongCount++;
+      }
+    } else {
+      unansweredCount++;
+    }
+
+    return {
+      question_id: q.id,
+      question_text: q.question_text,
+      chosen_answer: chosen,
+      correct_answer: q.correct_answer,
+      is_correct: isCorrect,
+      explanation: q.explanation || '',
+      marks: isCorrect ? (Number(q.marks) || 1) : 0,
+    };
+  });
+
+  const percentage = maxMarks > 0 ? (score / maxMarks) * 100 : 0;
+  const passed = score >= (quiz.pass_marks || 1);
+
+  // Record Attempt
+  await dbRun(`
+    INSERT INTO test_attempts (
+      test_id, student_id, answers_json, score, total_marks,
+      correct_count, wrong_count, unanswered_count, percentage, rank, time_taken_seconds
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    [quiz.id, sid, JSON.stringify(answers), score, maxMarks, correctCount, wrongCount, unansweredCount, percentage, Number(time_taken_seconds) || 0]
+  );
+
+  // Update Enrollment Progress if enrolled
+  if (enrollment) {
+    const completedQuizzes: number[] = (() => {
+      try {
+        const parsed = JSON.parse(enrollment.completed_quizzes_json || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    if (!completedQuizzes.includes(lessonId)) {
+      completedQuizzes.push(lessonId);
+    }
+
+    const completedLessons: number[] = (() => {
+      try {
+        const parsed = JSON.parse(enrollment.completed_lessons_json || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    if (!completedLessons.includes(lessonId)) {
+      completedLessons.push(lessonId);
+    }
+
+    // Calculate progress
+    const totalLessons = ((await dbGet('SELECT COUNT(*) as c FROM lessons WHERE course_id = ?', [courseId])) as { c: number }).c;
+    const progressPercent = totalLessons > 0 ? Math.min(100, Math.round((completedLessons.length / totalLessons) * 100)) : 100;
+
+    await dbRun(
+      'UPDATE enrollments SET completed_lessons_json = ?, completed_quizzes_json = ?, progress_percent = ? WHERE id = ?',
+      [JSON.stringify(completedLessons), JSON.stringify(completedQuizzes), progressPercent, enrollment.id]
+    );
+  }
+
+  res.status(201).json({
+    ok: true,
+    quiz_id: quiz.id,
+    score,
+    total_marks: maxMarks,
+    marks_got: score,
+    marks_lost: Math.max(0, maxMarks - score),
+    percentage_gained: Math.round(percentage),
+    passed,
+    breakdown,
+  });
+}));
+
+// Mark Chapter PDF Notes Downloaded
+router.post('/learn/:courseId/lessons/:lessonId/download-notes', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const courseId = Number(req.params.courseId);
+  const lessonId = Number(req.params.lessonId);
+
+  const enrollment = await dbGet<{ id: number; downloaded_notes_json: string }>(
+    'SELECT id, downloaded_notes_json FROM enrollments WHERE student_id = ? AND course_id = ?',
+    [sid, courseId]
+  );
+
+  if (enrollment) {
+    const downloadedNotes: number[] = (() => {
+      try {
+        const parsed = JSON.parse(enrollment.downloaded_notes_json || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    if (!downloadedNotes.includes(lessonId)) {
+      downloadedNotes.push(lessonId);
+      await dbRun('UPDATE enrollments SET downloaded_notes_json = ? WHERE id = ?', [JSON.stringify(downloadedNotes), enrollment.id]);
+    }
+  }
+
+  res.json({ ok: true });
 }));
 
 router.get('/learn/:courseId/notes/:noteId/download', asyncHandler(async (req, res) => {
