@@ -2105,6 +2105,43 @@ router.patch('/payments/:id/status', asyncHandler(async (req, res) => {
   res.json({ ok: true, status: norm, display_status: toDisplayPaymentStatus(norm) });
 }));
 
+router.delete('/payments/:id', asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const payment = (await dbGet('SELECT * FROM payments WHERE id = ?', [id])) as
+    | { id: number; student_id: number; item_type: string; item_id: number; item_title: string; status: string }
+    | undefined;
+  if (!payment) {
+    res.status(404).json({ error: 'Payment not found.' });
+    return;
+  }
+
+  let enrollmentDeleted = false;
+  if (payment.item_type === 'course') {
+    const otherSuccess = await dbGet(
+      "SELECT id FROM payments WHERE student_id = ? AND item_type = 'course' AND item_id = ? AND status = 'successful' AND id != ?",
+      [payment.student_id, payment.item_id, id]
+    );
+    if (!otherSuccess) {
+      const enr = await dbGet(
+        'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
+        [payment.student_id, payment.item_id]
+      );
+      if (enr) {
+        await dbRun('DELETE FROM enrollments WHERE student_id = ? AND course_id = ?', [
+          payment.student_id,
+          payment.item_id,
+        ]);
+        enrollmentDeleted = true;
+      }
+    }
+  } else if (payment.item_type === 'subscription') {
+    await dbRun('DELETE FROM user_subscriptions WHERE payment_id = ?', [id]);
+  }
+
+  await dbRun('DELETE FROM payments WHERE id = ?', [id]);
+  res.json({ ok: true, deletedId: id, enrollmentDeleted });
+}));
+
 router.get('/enrollments', asyncHandler(async (_req, res) => {
   res.json(
     (await dbAll(`

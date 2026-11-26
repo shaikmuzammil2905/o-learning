@@ -2579,7 +2579,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                         <th className="py-3.5 px-3">Method</th>
                         <th className="py-3.5 px-3">Amount</th>
                         <th className="py-3.5 px-3">Status</th>
-                        <th className="py-3.5 px-4 text-right">Update Status</th>
+                        <th className="py-3.5 px-4 text-right">Update Status / Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/80">
@@ -2609,25 +2609,57 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                             <PaymentStatusBadge status={String(p.status)} label={String(p.display_status || '')} />
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <select
-                              value={String(p.display_status || 'Pending')}
-                              onChange={async (e) => {
-                                await api(`/api/admin/payments/${p.id}/status`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ status: e.target.value }),
-                                });
-                                notify(`Payment updated to ${e.target.value}.`);
-                                loadData();
-                              }}
-                              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-100"
-                            >
-                              <option value="Pending">Pending</option>
-                              <option value="Processing">Processing</option>
-                              <option value="Success">Success</option>
-                              <option value="Failed">Failed</option>
-                              <option value="Cancelled">Cancelled</option>
-                              <option value="Refunded">Refunded</option>
-                            </select>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <select
+                                value={String(p.display_status || 'Pending')}
+                                onChange={async (e) => {
+                                  await api(`/api/admin/payments/${p.id}/status`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ status: e.target.value }),
+                                  });
+                                  notify(`Payment updated to ${e.target.value}.`);
+                                  loadData();
+                                }}
+                                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-100"
+                              >
+                                <option value="Pending">Pending</option>
+                                <option value="Processing">Processing</option>
+                                <option value="Success">Success</option>
+                                <option value="Failed">Failed</option>
+                                <option value="Cancelled">Cancelled</option>
+                                <option value="Refunded">Refunded</option>
+                              </select>
+                              <button
+                                type="button"
+                                title="Delete payment & enrollment"
+                                onClick={async () => {
+                                  if (
+                                    !window.confirm(
+                                      `Delete payment ${String(p.order_ref)} for "${String(p.student_name)}" (${String(p.item_title)})?\n\nThis will permanently remove the payment record from the database and user account, and remove their course enrollment.`
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  try {
+                                    const res = await api<{ ok: boolean; enrollmentDeleted?: boolean }>(
+                                      `/api/admin/payments/${p.id}`,
+                                      { method: 'DELETE' }
+                                    );
+                                    notify(
+                                      res.enrollmentDeleted
+                                        ? 'Payment and course enrollment deleted.'
+                                        : 'Payment deleted from database and user account.'
+                                    );
+                                    loadData(false);
+                                  } catch (err) {
+                                    notify(err instanceof Error ? err.message : 'Failed to delete payment.');
+                                  }
+                                }}
+                                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 transition cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
