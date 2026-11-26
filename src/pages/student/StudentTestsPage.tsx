@@ -77,7 +77,21 @@ export function StudentTestsPage() {
         const autoStartId = Number(searchParams.get('start'));
         if (autoStartId && stage === 'list') {
           const found = res.tests.find((t) => t.id === autoStartId);
-          if (found) prepareTest(found.id);
+          if (found) {
+            const isExpired =
+              found.expiry_date && String(found.expiry_date).trim()
+                ? new Date(String(found.expiry_date).trim()).getTime() < Date.now()
+                : false;
+            if (!isExpired) {
+              const isPaid = Number(found.price || 0) > 0;
+              const isPurchased = !isPaid || Number(found.is_purchased_count || 0) > 0;
+              if (!isPurchased) {
+                setPayingTest(found);
+              } else {
+                prepareTest(found.id);
+              }
+            }
+          }
         }
       })
       .finally(() => setLoading(false));
