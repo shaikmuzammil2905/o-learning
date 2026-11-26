@@ -648,6 +648,71 @@ export const AdminCourseModal: React.FC<{
     );
   };
 
+  const pendingAutoDurationRef = useRef<Set<string>>(new Set());
+
+  const formatDurationLabel = (totalSeconds: number): string => {
+    const secs = Math.max(0, Math.round(totalSeconds));
+    if (secs < 60) return `${secs} sec`;
+    if (secs < 3600) {
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      return s === 0 ? `${m} min` : `${m} min ${s} sec`;
+    }
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
+  };
+
+  const parseDurationToMinutes = (text: string): number => {
+    const clean = text.trim().toLowerCase();
+    if (!clean) return 0;
+    const hrMatch = clean.match(/(\d+(?:\.\d+)?)\s*h/);
+    const minMatch = clean.match(/(\d+(?:\.\d+)?)\s*m/);
+    const secMatch = clean.match(/(\d+(?:\.\d+)?)\s*s/);
+    if (hrMatch || minMatch || secMatch) {
+      const hrs = hrMatch ? Number(hrMatch[1]) : 0;
+      const mins = minMatch ? Number(minMatch[1]) : 0;
+      const secs = secMatch ? Number(secMatch[1]) : 0;
+      const total = Math.round(hrs * 60 + mins + secs / 60);
+      return total > 0 ? total : (secs > 0 ? 1 : 0);
+    }
+    if (clean.includes(':')) {
+      const parts = clean.split(':').map(Number);
+      if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+        return Math.max(1, Math.round(parts[0] + parts[1] / 60));
+      }
+      if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+        return Math.max(1, Math.round(parts[0] * 60 + parts[1] + (parts[2] || 0) / 60));
+      }
+    }
+    const num = parseFloat(clean);
+    return !isNaN(num) && num > 0 ? Math.round(num) : 0;
+  };
+
+  const getLocalVideoDuration = (file: File): Promise<number> => {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      const timer = setTimeout(() => {
+        URL.revokeObjectURL(url);
+        resolve(0);
+      }, 4000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        const dur = isFinite(video.duration) ? video.duration : 0;
+        URL.revokeObjectURL(url);
+        resolve(dur);
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        resolve(0);
+      };
+      video.src = url;
+    });
+  };
+
   // Upload S3 Video or PDF for Lesson
   const handleLessonFileUpload = async (
     sIdx: number,
@@ -664,15 +729,27 @@ export const AdminCourseModal: React.FC<{
         : ['application/pdf'];
       const maxBytes = isVideo ? 500 * 1024 * 1024 : 50 * 1024 * 1024;
 
+      const detectedSeconds = isVideo ? await getLocalVideoDuration(file) : 0;
+
       const res = await uploadMediaToS3(file, folder, {
         allowedTypes: allowed,
         maxSizeBytes: maxBytes,
       });
 
       if (isVideo) {
+        const durationPatch =
+          detectedSeconds > 0
+            ? {
+                duration_minutes: Math.max(1, Math.round(detectedSeconds / 60)),
+                duration_text: formatDurationLabel(detectedSeconds),
+              }
+            : {};
+        if (detectedSeconds <= 0) {
+          pendingAutoDurationRef.current.add(`${sIdx}-${lIdx}`);
+        }
         updateLesson(sIdx, lIdx, {
           video_url: res.url,
-          duration_text: '44:00',
+          ...durationPatch,
         });
       } else {
         const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
@@ -1286,7 +1363,10 @@ export const AdminCourseModal: React.FC<{
                                   <div className="relative">
                                     <input
                                       value={les.video_url}
-                                      onChange={(e) => updateLesson(sIdx, lIdx, { video_url: e.target.value })}
+                                      onChange={(e) => {
+                                        pendingAutoDurationRef.current.add(`${sIdx}-${lIdx}`);
+                                        updateLesson(sIdx, lIdx, { video_url: e.target.value });
+                                      }}
                                       placeholder="Direct S3 URL or YouTube/Vimeo embed link"
                                       className={`${inputCls} ${les.video_url ? 'pr-9' : ''}`}
                                     />
@@ -1294,6 +1374,7 @@ export const AdminCourseModal: React.FC<{
                                       <button
                                         type="button"
                                         onClick={() => {
+                                          pendingAutoDurationRef.current.delete(`${sIdx}-${lIdx}`);
                                           updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
                                           const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
                                           if (fileInput) fileInput.value = '';
@@ -1314,11 +1395,27 @@ export const AdminCourseModal: React.FC<{
                                         src={les.video_url}
                                         controls
                                         preload="metadata"
+                                        onLoadedMetadata={(e) => {
+                                          const key = `${sIdx}-${lIdx}`;
+                                          const dur = e.currentTarget.duration;
+                                          if (
+                                            isFinite(dur) &&
+                                            dur > 0 &&
+                                            (pendingAutoDurationRef.current.has(key) || !les.duration_text)
+                                          ) {
+                                            pendingAutoDurationRef.current.delete(key);
+                                            updateLesson(sIdx, lIdx, {
+                                              duration_minutes: Math.max(1, Math.round(dur / 60)),
+                                              duration_text: formatDurationLabel(dur),
+                                            });
+                                          }
+                                        }}
                                         className="w-full h-full object-contain"
                                       />
                                       <button
                                         type="button"
                                         onClick={() => {
+                                          pendingAutoDurationRef.current.delete(`${sIdx}-${lIdx}`);
                                           updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
                                           const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
                                           if (fileInput) fileInput.value = '';
@@ -1334,16 +1431,20 @@ export const AdminCourseModal: React.FC<{
 
                                   <div className="grid grid-cols-2 gap-3 pt-1">
                                     <div>
-                                      <label className="block text-[11px] text-slate-400 mb-1">Duration (Mins)</label>
+                                      <label className="block text-[11px] text-slate-400 mb-1">
+                                        Duration (Auto-detected, Editable)
+                                      </label>
                                       <input
-                                        type="number"
-                                        value={les.duration_minutes}
-                                        onChange={(e) =>
+                                        type="text"
+                                        value={les.duration_text || (les.duration_minutes ? `${les.duration_minutes} min` : '')}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
                                           updateLesson(sIdx, lIdx, {
-                                            duration_minutes: Number(e.target.value),
-                                            duration_text: `${e.target.value}:00`,
-                                          })
-                                        }
+                                            duration_text: val,
+                                            duration_minutes: parseDurationToMinutes(val),
+                                          });
+                                        }}
+                                        placeholder="e.g. 10 sec, 10 min, 1 hr 15 min"
                                         className={inputCls}
                                       />
                                     </div>
