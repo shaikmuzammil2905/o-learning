@@ -920,17 +920,21 @@ router.get('/courses/:id/full', asyncHandler(async (req, res) => {
     ...q,
     questions: questions
       .filter((qst) => Number(qst.test_id) === Number(q.id))
-      .map((qst) => ({
-        ...qst,
-        options: (() => {
+      .map((qst) => {
+        const opts = (() => {
           try {
             const parsed = JSON.parse(qst.options_json || '[]');
             return Array.isArray(parsed) ? parsed : [];
           } catch {
             return [];
           }
-        })(),
-      })),
+        })();
+        return {
+          ...qst,
+          options: opts,
+          correct_answer: opts[Number(qst.correct_index) || 0] ?? opts[0] ?? '',
+        };
+      }),
   }));
 
   const modulesWithLessons = modules.map((m) => ({
@@ -1074,13 +1078,15 @@ router.put('/courses/:id/curriculum-full', asyncHandler(async (req, res) => {
           const qText = String(qst.question_text || `Question ${qIdx + 1}`).trim();
           const qOpts = Array.isArray(qst.options) ? qst.options : ['Option A', 'Option B', 'Option C', 'Option D'];
           const qAns = String(qst.correct_answer || qOpts[0] || '').trim();
+          const foundIdx = qOpts.findIndex((opt: string) => String(opt).trim() === qAns);
+          const correctIndex = foundIdx >= 0 ? foundIdx : (Number.isFinite(Number(qst.correct_index)) ? Number(qst.correct_index) : 0);
           const qMarks = Number(qst.marks) || 1;
           const qExp = String(qst.explanation || '').trim();
 
           await dbRun(
-            `INSERT INTO questions (test_id, question_text, options_json, correct_answer, marks, explanation, sort_order)
+            `INSERT INTO questions (test_id, question_text, options_json, correct_index, marks, explanation, sort_order)
              VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [quizId, qText, JSON.stringify(qOpts), qAns, qMarks, qExp, qIdx + 1]
+            [quizId, qText, JSON.stringify(qOpts), correctIndex, qMarks, qExp, qIdx + 1]
           );
         }
       }

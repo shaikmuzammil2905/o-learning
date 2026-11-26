@@ -252,8 +252,10 @@ router.post('/learn/:courseId/lessons/:lessonId/quiz/submit', asyncHandler(async
   const maxMarks = questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
 
   const breakdown = questions.map((q) => {
+    const opts = safeParseOptions(q.options_json);
+    const correctAns = String(opts[Number(q.correct_index) || 0] ?? opts[0] ?? '').trim();
     const chosen = answers[String(q.id)] || '';
-    const isCorrect = String(chosen).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase();
+    const isCorrect = String(chosen).trim().toLowerCase() === correctAns.toLowerCase();
     const isAnswered = Boolean(chosen && String(chosen).trim());
 
     if (isAnswered) {
@@ -271,7 +273,7 @@ router.post('/learn/:courseId/lessons/:lessonId/quiz/submit', asyncHandler(async
       question_id: q.id,
       question_text: q.question_text,
       chosen_answer: chosen,
-      correct_answer: q.correct_answer,
+      correct_answer: correctAns,
       is_correct: isCorrect,
       explanation: q.explanation || '',
       marks: isCorrect ? (Number(q.marks) || 1) : 0,
