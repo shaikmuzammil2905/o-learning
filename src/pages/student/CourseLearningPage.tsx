@@ -217,7 +217,7 @@ export function CourseLearningPage() {
         <div className="lg:col-span-8 space-y-5">
           {activeLesson ? (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-              {activeLesson.lesson_type === 'video' && activeLesson.video_url ? (
+              {activeLesson.video_url ? (
                 <div
                   className="bg-slate-950 aspect-video select-none"
                   onContextMenu={(e) => e.preventDefault()}
@@ -285,24 +285,16 @@ export function CourseLearningPage() {
 
                   {isCompleted ? (
                     <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                      <CheckCircle2 className="w-4 h-4" /> Completed (Verified)
+                      <CheckCircle2 className="w-4 h-4" /> Completed
                     </span>
-                  ) : activeLesson.lesson_type === 'video' && activeLesson.video_url ? (
-                    <div className="flex flex-col items-end gap-1">
-                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 text-[#0052CC] border border-blue-200 text-xs font-bold">
-                        <PlayCircle className="w-4 h-4" />
-                        {saving ? 'Updating progress…' : `Watched ${watchPercent}% · Auto-completes at 90%`}
-                      </span>
-                      <div className="w-44 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#FF7A00] transition-all duration-300"
-                          style={{ width: `${watchPercent}%` }}
-                        />
-                      </div>
-                    </div>
+                  ) : activeLesson.video_url ? (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 text-[#0052CC] border border-blue-200 text-xs font-semibold">
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      {saving ? 'Updating progress…' : 'In Progress'}
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold">
-                      <Clock className="w-3.5 h-3.5" /> Auto-completes upon viewing/quiz
+                      <Clock className="w-3.5 h-3.5" /> In Progress
                     </span>
                   )}
                 </div>

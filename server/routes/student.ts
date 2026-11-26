@@ -194,7 +194,7 @@ router.get('/learn/:courseId', asyncHandler(async (req, res) => {
         ...l,
         pdf_downloaded: downloadedNotes.includes(Number(l.id)),
         quiz_completed: completedQuizzes.includes(Number(l.id)),
-        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id) || (Number(q.module_id) === Number(m.id) && !q.lesson_id)) || null,
+        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id)) || null,
       })),
   }));
 
@@ -234,7 +234,7 @@ router.post('/learn/:courseId/lessons/:lessonId/quiz/submit', asyncHandler(async
   }
 
   const quiz = (await dbGet(
-    "SELECT * FROM tests WHERE (lesson_id = ? OR course_id = ?) AND test_type = 'chapter_quiz'",
+    "SELECT * FROM tests WHERE lesson_id = ? AND course_id = ? AND test_type = 'chapter_quiz'",
     [lessonId, courseId]
   )) as Record<string, any> | undefined;
 

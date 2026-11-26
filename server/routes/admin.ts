@@ -943,7 +943,7 @@ router.get('/courses/:id/full', asyncHandler(async (req, res) => {
       .filter((l) => Number(l.module_id) === Number(m.id))
       .map((l) => ({
         ...l,
-        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id) || (Number(q.module_id) === Number(m.id) && !q.lesson_id)) || null,
+        quiz: quizzesWithQs.find((q: any) => Number(q.lesson_id) === Number(l.id)) || null,
       })),
   }));
 
@@ -1077,8 +1077,8 @@ router.put('/courses/:id/curriculum-full', asyncHandler(async (req, res) => {
           const qst = qz.questions[qIdx];
           const qText = String(qst.question_text || `Question ${qIdx + 1}`).trim();
           const qOpts = Array.isArray(qst.options) ? qst.options : ['Option A', 'Option B', 'Option C', 'Option D'];
-          const qAns = String(qst.correct_answer || qOpts[0] || '').trim();
-          const foundIdx = qOpts.findIndex((opt: string) => String(opt).trim() === qAns);
+          const qAns = String(qst.correct_answer || qOpts[0] || '').trim().toLowerCase();
+          const foundIdx = qOpts.findIndex((opt: string) => String(opt).trim().toLowerCase() === qAns);
           const correctIndex = foundIdx >= 0 ? foundIdx : (Number.isFinite(Number(qst.correct_index)) ? Number(qst.correct_index) : 0);
           const qMarks = Number(qst.marks) || 1;
           const qExp = String(qst.explanation || '').trim();
