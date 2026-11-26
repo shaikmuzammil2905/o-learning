@@ -1707,7 +1707,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                       description: '',
                       category: 'Worksheet',
                       file_url: '',
-                      file_size: '',
+                      file_size_text: '',
                       display_order: adminPdfs.length + 1,
                       is_published: 1,
                     });
@@ -1865,7 +1865,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                       video_url: '',
                       thumbnail_url: '',
                       placement: 'homepage_featured',
-                      duration: '5:00',
+                      duration_text: '5:00',
                       display_order: adminVideos.length + 1,
                       is_published: 1,
                     });
@@ -2270,7 +2270,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                               <p className="text-[11px] text-slate-400">
                                 {String(displayEmail)} · {String(displayMobile || '—')}
                               </p>
-                              {isDeleted && u.deletion_reason && (
+                              {isDeleted && Boolean(u.deletion_reason) && (
                                 <p className="text-[10px] text-amber-400/80 italic mt-0.5">
                                   Reason: {String(u.deletion_reason)}
                                 </p>
@@ -3620,7 +3620,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       <span className="font-semibold truncate">{String(sel.full_name)}</span>
                       <span className="text-emerald-400/70 shrink-0">({String(sel.email)})</span>
-                      {sel.mobile && <span className="text-emerald-400/50 shrink-0">· {String(sel.mobile)}</span>}
+                      {Boolean(sel.mobile) && <span className="text-emerald-400/50 shrink-0">· {String(sel.mobile)}</span>}
                     </div>
                   ) : null;
                 })()}
@@ -3954,7 +3954,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                 <label className="block text-xs font-semibold text-slate-400 mb-1">Placement *</label>
                 <select
                   value={editingVideo.placement || 'homepage_featured'}
-                  onChange={(e) => setEditingVideo({ ...editingVideo, placement: e.target.value })}
+                  onChange={(e) => setEditingVideo({ ...editingVideo, placement: e.target.value as 'homepage_featured' | 'homepage_section' | 'dedicated_section' })}
                   className={inputCls}
                 >
                   <option value="homepage_featured">Homepage Featured Demo</option>
