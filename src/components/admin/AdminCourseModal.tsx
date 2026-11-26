@@ -175,6 +175,15 @@ export const AdminCourseModal: React.FC<{
   // Step 3 Course Content: Sections & Lessons
   const [sections, setSections] = useState<SectionWizardItem[]>([]);
 
+  // Step 5 Customer / Student Reviews (Admin-managed)
+  const [courseReviews, setCourseReviews] = useState<
+    Array<{ id?: number; student_name: string; rating: number; comment: string; review_date: string }>
+  >([]);
+  const [revName, setRevName] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState('');
+  const [revDate, setRevDate] = useState(() => new Date().toISOString().split('T')[0]);
+
   // S3 Upload states for individual lessons
   const [uploadingMediaFor, setUploadingMediaFor] = useState<{
     sectionIdx: number;
@@ -205,9 +214,22 @@ export const AdminCourseModal: React.FC<{
       if (initial?.id) {
         setCourseId(initial.id);
         setLoadingFull(true);
-        api<{ course: any; sections: any }>(`/api/admin/courses/${initial.id}/full`)
+        api<{ course: any; sections: any; reviews?: any[] }>(`/api/admin/courses/${initial.id}/full`)
           .then((res) => {
             const c = res.course || {};
+            if (Array.isArray(res.reviews)) {
+              setCourseReviews(
+                res.reviews.map((r: any) => ({
+                  id: r.id,
+                  student_name: r.student_name || '',
+                  rating: Number(r.rating) || 5,
+                  comment: r.comment || '',
+                  review_date: r.review_date || (r.created_at ? String(r.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
+                }))
+              );
+            } else {
+              setCourseReviews([]);
+            }
             setForm({
               title: c.title || '',
               slug: c.slug || '',
@@ -311,6 +333,7 @@ export const AdminCourseModal: React.FC<{
       } else {
         // New Course
         setCourseId(null);
+        setCourseReviews([]);
         initFallbackFromInitial();
       }
     }
@@ -834,6 +857,10 @@ export const AdminCourseModal: React.FC<{
         await api(`/api/admin/courses/${activeCid}/curriculum-full`, {
           method: 'PUT',
           body: JSON.stringify({ sections }),
+        });
+        await api(`/api/admin/courses/${activeCid}/reviews-sync`, {
+          method: 'PUT',
+          body: JSON.stringify({ reviews: courseReviews }),
         });
       }
 
@@ -1821,11 +1848,119 @@ export const AdminCourseModal: React.FC<{
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs flex items-center gap-2.5">
-                      <Star className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>
-                        <strong>Student Reviews:</strong> You can add and curate student testimonials anytime using the <strong>⭐ Reviews</strong> button in the Courses table.
-                      </span>
+                    {/* Admin-Managed Customer / Student Reviews */}
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-4">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <h4 className="font-display font-bold text-sm text-white flex items-center gap-2">
+                            <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                            Customer / Student Reviews ({courseReviews.length})
+                          </h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Add 5–10 authentic customer reviews with real names. Only admin-added reviews appear on the course page.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Add Review Form */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-900/90 p-3 rounded-xl border border-slate-800">
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Student Name *</label>
+                          <input
+                            value={revName}
+                            onChange={(e) => setRevName(e.target.value)}
+                            placeholder="e.g. Rohan Kulkarni"
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Star Rating</label>
+                          <select
+                            value={revRating}
+                            onChange={(e) => setRevRating(Number(e.target.value))}
+                            className={inputCls}
+                          >
+                            <option value={5}>★★★★★ (5 Stars)</option>
+                            <option value={4}>★★★★☆ (4 Stars)</option>
+                            <option value={3}>★★★☆☆ (3 Stars)</option>
+                            <option value={2}>★★☆☆☆ (2 Stars)</option>
+                            <option value={1}>★☆☆☆☆ (1 Star)</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Review Date</label>
+                          <input
+                            type="date"
+                            value={revDate}
+                            onChange={(e) => setRevDate(e.target.value)}
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="sm:col-span-9">
+                          <input
+                            value={revComment}
+                            onChange={(e) => setRevComment(e.target.value)}
+                            placeholder="Write student feedback / course review..."
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="sm:col-span-3 flex items-stretch">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!revName.trim() || !revComment.trim()) return;
+                              setCourseReviews((prev) => [
+                                {
+                                  student_name: revName.trim(),
+                                  rating: revRating,
+                                  comment: revComment.trim(),
+                                  review_date: revDate || new Date().toISOString().split('T')[0],
+                                },
+                                ...prev,
+                              ]);
+                              setRevName('');
+                              setRevComment('');
+                              setRevRating(5);
+                            }}
+                            className="w-full rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold px-3 py-2 flex items-center justify-center gap-1 cursor-pointer transition"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add Review
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Added Reviews List */}
+                      {courseReviews.length > 0 && (
+                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                          {courseReviews.map((rev, rIdx) => (
+                            <div
+                              key={rIdx}
+                              className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-white">{rev.student_name}</span>
+                                  <span className="text-amber-400 text-[11px]">
+                                    {'★'.repeat(rev.rating)}
+                                  </span>
+                                  <span className="text-[10px] text-slate-500">{rev.review_date}</span>
+                                </div>
+                                <p className="text-slate-300 leading-relaxed break-words">"{rev.comment}"</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCourseReviews((prev) => prev.filter((_, idx) => idx !== rIdx))
+                                }
+                                className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer shrink-0"
+                                title="Remove Review"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-6 pt-3 border-t border-slate-800">

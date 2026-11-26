@@ -54,10 +54,7 @@ export function CourseDetailPage() {
   const [payOpen, setPayOpen] = useState(false);
   const [enrollingFree, setEnrollingFree] = useState(false);
 
-  // Reviews & Comments
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
-  const [reviewStatus, setReviewStatus] = useState('');
+  // Reviews display
   const [reviewsExpanded, setReviewsExpanded] = useState(false);
 
   // Curriculum accordion controls
@@ -194,23 +191,6 @@ export function CourseDetailPage() {
     setPayOpen(true);
   };
 
-  const handleReviewSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!course) return;
-    setReviewStatus('');
-    try {
-      await api(`/api/student/courses/${course.id}/review`, {
-        method: 'POST',
-        body: JSON.stringify({ rating: reviewRating, comment: reviewComment }),
-      });
-      setReviewComment('');
-      setReviewStatus('Review submitted successfully!');
-      loadCourse();
-    } catch (err) {
-      setReviewStatus(err instanceof Error ? err.message : 'Unable to post review.');
-    }
-  };
-
   if (loading) {
     return (
       <PublicLayout>
@@ -240,8 +220,8 @@ export function CourseDetailPage() {
     course.learning_outcomes && course.learning_outcomes.length > 0
       ? course.learning_outcomes
       : course.what_you_learn && course.what_you_learn.length > 0
-      ? course.what_you_learn
-      : [];
+        ? course.what_you_learn
+        : [];
 
   const requirements =
     course.requirements && course.requirements.length > 0
@@ -268,7 +248,7 @@ export function CourseDetailPage() {
       {/* Top Breadcrumb & Hero Banner */}
       <section className="bg-gradient-to-br from-[#002B7A] via-[#0046B8] to-[#005CE6] text-white py-8 sm:py-12 border-b border-blue-900/30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          
+
           {/* Breadcrumb */}
           <nav className="flex items-center gap-1.5 text-xs text-blue-200 mb-5 flex-wrap">
             <Link to="/" className="hover:text-white transition">Home</Link>
@@ -329,7 +309,7 @@ export function CourseDetailPage() {
       {/* Main 2-Column Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
+
           {/* LEFT COLUMN: Main Course Syllabus, Outcomes, Requirements, Reviews (7 cols) */}
           <div className="lg:col-span-7 space-y-8">
 
@@ -433,11 +413,10 @@ export function CourseDetailPage() {
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="flex items-center gap-2.5 min-w-0">
                                     <span
-                                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${
-                                        lesson.unlocked || isFreePreview
+                                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${lesson.unlocked || isFreePreview
                                           ? 'bg-emerald-50 text-emerald-600'
                                           : 'bg-slate-100 text-slate-400'
-                                      }`}
+                                        }`}
                                     >
                                       {lesson.unlocked || isFreePreview ? (
                                         <Play className="w-3 h-3 fill-emerald-600" />
@@ -577,48 +556,6 @@ export function CourseDetailPage() {
                   </button>
                 </div>
               )}
-
-              {/* Enrolled Learner: Write a Review Form */}
-              {course.is_enrolled && (
-                <form
-                  onSubmit={handleReviewSubmit}
-                  className="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-3 mt-4"
-                >
-                  <h4 className="font-display font-bold text-sm text-[#002B7A]">
-                    Leave Your Review as Enrolled Student
-                  </h4>
-                  <div className="flex items-center gap-3">
-                    <label className="text-xs font-bold text-slate-700">Rating:</label>
-                    <select
-                      value={reviewRating}
-                      onChange={(e) => setReviewRating(Number(e.target.value))}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
-                    >
-                      <option value={5}>5 Stars — Excellent</option>
-                      <option value={4}>4 Stars — Very Good</option>
-                      <option value={3}>3 Stars — Good</option>
-                      <option value={2}>2 Stars — Fair</option>
-                    </select>
-                  </div>
-                  <textarea
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
-                    rows={3}
-                    required
-                    placeholder="Share your genuine learning experience…"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white outline-none focus:border-[#0052CC]"
-                  />
-                  {reviewStatus && (
-                    <p className="text-xs font-bold text-[#0052CC]">{reviewStatus}</p>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl bg-[#0052CC] hover:bg-[#003E99] text-white text-xs font-bold cursor-pointer transition"
-                  >
-                    Submit Review
-                  </button>
-                </form>
-              )}
             </div>
 
             {/* 6. FAQs (if available) */}
@@ -646,9 +583,9 @@ export function CourseDetailPage() {
 
           {/* RIGHT COLUMN: Sticky Pricing & Enrollment Card (5 cols) */}
           <div className="lg:col-span-5 sticky top-6 space-y-4">
-            
+
             <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
-              
+
               {/* Course Thumbnail Image with Duration Badge */}
               <div className="aspect-[16/9] bg-slate-900 relative">
                 <img
@@ -669,7 +606,7 @@ export function CourseDetailPage() {
               </div>
 
               <div className="p-6 space-y-5">
-                
+
                 {/* Price Display */}
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <span className="font-display font-extrabold text-3xl text-[#002B7A]">
@@ -731,10 +668,10 @@ export function CourseDetailPage() {
                     {enrollingFree
                       ? 'Enrolling…'
                       : course.is_enrolled
-                      ? 'Continue Learning →'
-                      : course.is_free === 1
-                      ? 'Enroll for Free →'
-                      : 'Enroll Now →'}
+                        ? 'Continue Learning →'
+                        : course.is_free === 1
+                          ? 'Enroll for Free →'
+                          : 'Enroll Now →'}
                   </button>
 
                   <div className="flex justify-center">

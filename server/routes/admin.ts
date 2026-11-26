@@ -947,6 +947,14 @@ router.get('/courses/:id/full', asyncHandler(async (req, res) => {
       })),
   }));
 
+  const reviews = await dbAll(
+    `SELECT r.*, TO_CHAR(r.created_at, 'YYYY-MM-DD') as review_date
+     FROM reviews r
+     WHERE r.course_id = ?
+     ORDER BY r.created_at DESC`,
+    [cid]
+  );
+
   res.json({
     course: {
       ...course,
@@ -956,6 +964,7 @@ router.get('/courses/:id/full', asyncHandler(async (req, res) => {
       faqs: JSON.parse(String(course.faqs_json || '[]')),
     },
     sections: modulesWithLessons,
+    reviews,
   });
 }));
 
@@ -1365,6 +1374,46 @@ router.delete('/reviews/:id', asyncHandler(async (req, res) => {
   const rid = Number(req.params.id);
   await dbRun('DELETE FROM reviews WHERE id = ?', [rid]);
   res.json({ ok: true });
+}));
+
+router.put('/courses/:id/reviews-sync', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const { reviews = [] } = req.body || {};
+  if (!Array.isArray(reviews)) {
+    res.status(400).json({ error: 'reviews must be an array.' });
+    return;
+  }
+
+  await dbRun('DELETE FROM reviews WHERE course_id = ?', [cid]);
+  for (const rev of reviews) {
+    const name = String(rev.student_name || '').trim();
+    const comment = String(rev.comment || '').trim();
+    if (!name || !comment) continue;
+    const rating = Math.max(1, Math.min(5, Number(rev.rating) || 5));
+    const dateStr = rev.review_date || rev.created_at;
+    if (dateStr) {
+      await dbRun(
+        `INSERT INTO reviews (course_id, student_name, rating, comment, created_at)
+         VALUES (?, ?, ?, ?, ?::timestamptz)`,
+        [cid, name, rating, comment, new Date(dateStr).toISOString()]
+      );
+    } else {
+      await dbRun(
+        `INSERT INTO reviews (course_id, student_name, rating, comment)
+         VALUES (?, ?, ?, ?)`,
+        [cid, name, rating, comment]
+      );
+    }
+  }
+
+  const saved = await dbAll(
+    `SELECT r.*, TO_CHAR(r.created_at, 'FMMonth DD, YYYY') as formatted_date
+     FROM reviews r
+     WHERE r.course_id = ?
+     ORDER BY r.created_at DESC`,
+    [cid]
+  );
+  res.json({ ok: true, reviews: saved });
 }));
 
 // PDF Notes Management
