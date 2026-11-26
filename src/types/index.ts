@@ -77,7 +77,11 @@ export interface Course {
   faculty_experience?: number;
   faculty_qualifications?: string;
   what_you_learn: string[];
+  learning_outcomes?: string[];
   requirements?: string[];
+  total_duration_text?: string;
+  total_duration_minutes?: number;
+  total_lectures?: number;
   meta_title?: string;
   meta_description?: string;
   meta_keywords?: string;
@@ -101,6 +105,7 @@ export interface Review {
   rating: number;
   comment: string;
   created_at: string;
+  formatted_date?: string;
 }
 
 export interface Batch {

@@ -787,9 +787,9 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
     b.is_free !== undefined ? (b.is_free ? 1 : 0) : null,
     b.featured !== undefined ? (b.featured ? 1 : 0) : null,
     b.faculty_id !== undefined ? (b.faculty_id ? Number(b.faculty_id) : null) : null,
-    b.what_you_learn ? JSON.stringify(b.what_you_learn) : null,
+    b.what_you_learn ? JSON.stringify(b.what_you_learn) : (b.learning_outcomes ? JSON.stringify(b.learning_outcomes) : null),
     b.requirements ? JSON.stringify(b.requirements) : null,
-    b.learning_outcomes ? JSON.stringify(b.learning_outcomes) : null,
+    b.learning_outcomes ? JSON.stringify(b.learning_outcomes) : (b.what_you_learn ? JSON.stringify(b.what_you_learn) : null),
     b.meta_title ?? null,
     b.meta_description ?? null,
     b.meta_keywords ?? null,
@@ -1266,6 +1266,99 @@ router.get('/tests/:testId/attempts', asyncHandler(async (req, res) => {
       passed: a.score >= test.pass_marks,
     })),
   });
+}));
+
+// Course Reviews Management
+router.get('/courses/:id/reviews', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const reviews = (await dbAll(`
+    SELECT r.*, TO_CHAR(r.created_at, 'FMMonth DD, YYYY') as formatted_date
+    FROM reviews r
+    WHERE r.course_id = ?
+    ORDER BY r.created_at DESC
+  `, [cid]));
+  res.json(reviews);
+}));
+
+router.post('/courses/:id/reviews', asyncHandler(async (req, res) => {
+  const cid = Number(req.params.id);
+  const { student_name, rating = 5, comment, created_at } = req.body || {};
+
+  if (!student_name || !comment) {
+    res.status(400).json({ error: 'Reviewer name and comment are required.' });
+    return;
+  }
+
+  const cleanRating = Math.max(1, Math.min(5, Number(rating) || 5));
+  let result;
+  if (created_at) {
+    result = await dbRun(`
+      INSERT INTO reviews (course_id, student_name, rating, comment, created_at)
+      VALUES (?, ?, ?, ?, ?::timestamptz)
+      RETURNING id
+    `, [cid, String(student_name).trim(), cleanRating, String(comment).trim(), created_at]);
+  } else {
+    result = await dbRun(`
+      INSERT INTO reviews (course_id, student_name, rating, comment)
+      VALUES (?, ?, ?, ?)
+      RETURNING id
+    `, [cid, String(student_name).trim(), cleanRating, String(comment).trim()]);
+  }
+
+  const newId = Number(result.lastInsertRowid);
+  const created = await dbGet(`
+    SELECT r.*, TO_CHAR(r.created_at, 'FMMonth DD, YYYY') as formatted_date
+    FROM reviews r
+    WHERE r.id = ?
+  `, [newId]);
+
+  res.status(201).json(created);
+}));
+
+router.put('/reviews/:id', asyncHandler(async (req, res) => {
+  const rid = Number(req.params.id);
+  const { student_name, rating, comment, created_at } = req.body || {};
+
+  const existing = await dbGet<{ id: number; rating: number }>('SELECT * FROM reviews WHERE id = ?', [rid]);
+  if (!existing) {
+    res.status(404).json({ error: 'Review not found.' });
+    return;
+  }
+
+  const cleanRating = rating !== undefined ? Math.max(1, Math.min(5, Number(rating) || 5)) : existing.rating;
+
+  if (created_at) {
+    await dbRun(`
+      UPDATE reviews
+      SET student_name = COALESCE(?, student_name),
+          rating = ?,
+          comment = COALESCE(?, comment),
+          created_at = ?::timestamptz
+      WHERE id = ?
+    `, [student_name?.trim() ?? null, cleanRating, comment?.trim() ?? null, created_at, rid]);
+  } else {
+    await dbRun(`
+      UPDATE reviews
+      SET student_name = COALESCE(?, student_name),
+          rating = ?,
+          comment = COALESCE(?, comment)
+      WHERE id = ?
+    `, [student_name?.trim() ?? null, cleanRating, comment?.trim() ?? null, rid]);
+  }
+
+  const updated = await dbGet(`
+    SELECT r.*, TO_CHAR(r.created_at, 'FMMonth DD, YYYY') as formatted_date
+    FROM reviews r
+    WHERE r.id = ?
+  `, [rid]);
+
+  res.json(updated);
+}));
+
+router.delete('/reviews/:id', asyncHandler(async (req, res) => {
+  const rid = Number(req.params.id);
+  await dbRun('DELETE FROM reviews WHERE id = ?', [rid]);
+  res.json({ ok: true });
 }));
 
 // PDF Notes Management

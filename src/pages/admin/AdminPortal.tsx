@@ -42,6 +42,7 @@ import { DashboardLayout, type SidebarLink } from '../../components/DashboardLay
 import { LoadingState } from '../../components/ui/StateViews';
 import { AdminCourseModal, type CourseEditorInitial } from '../../components/admin/AdminCourseModal';
 import { CourseReportsModal } from '../../components/admin/CourseReportsModal';
+import { AdminCourseReviewsModal } from '../../components/admin/AdminCourseReviewsModal';
 import { TestAttemptsModal } from '../../components/admin/TestAttemptsModal';
 import { AdminQuizModal, type QuizRow } from '../../components/admin/AdminQuizModal';
 import { ImageUploader } from '../../components/admin/ImageUploader';
@@ -258,6 +259,8 @@ export function AdminPortal({ section }: { section: AdminSection }) {
   const [editingCourse, setEditingCourse] = useState<CourseEditorInitial | null>(null);
   const [courseReportsModalOpen, setCourseReportsModalOpen] = useState(false);
   const [selectedCourseForReport, setSelectedCourseForReport] = useState<{ id: number; title: string } | null>(null);
+  const [courseReviewsModalOpen, setCourseReviewsModalOpen] = useState(false);
+  const [selectedCourseForReviews, setSelectedCourseForReviews] = useState<{ id: number; title: string } | null>(null);
 
   const [quizModalOpen, setQuizModalOpen] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<QuizRow | null>(null);
@@ -1595,6 +1598,17 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                                 className="rounded-lg bg-purple-500/15 p-1.5 text-purple-300 hover:bg-purple-500/25 cursor-pointer"
                               >
                                 <BarChart2 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Manage Student Reviews"
+                                onClick={() => {
+                                  setSelectedCourseForReviews({ id: Number(c.id), title: String(c.title) });
+                                  setCourseReviewsModalOpen(true);
+                                }}
+                                className="rounded-lg bg-amber-500/15 p-1.5 text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                              >
+                                <Star className="h-3.5 w-3.5 fill-amber-300" />
                               </button>
                               <Link
                                 to={`/courses/${c.slug}`}
@@ -3330,6 +3344,22 @@ export function AdminPortal({ section }: { section: AdminSection }) {
         onClose={() => {
           setTestAttemptsModalOpen(false);
           setSelectedTestForReport(null);
+        }}
+      />
+
+      {/* COURSE REVIEWS MANAGER MODAL */}
+      <AdminCourseReviewsModal
+        isOpen={courseReviewsModalOpen}
+        courseId={selectedCourseForReviews?.id ?? 0}
+        courseTitle={selectedCourseForReviews?.title ?? ''}
+        onClose={() => {
+          setCourseReviewsModalOpen(false);
+          setSelectedCourseForReviews(null);
+        }}
+        onReviewsChanged={() => {
+          notify('Course reviews updated.');
+          refreshPublicSite();
+          loadData(true);
         }}
       />
 

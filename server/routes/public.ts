@@ -160,17 +160,27 @@ router.get(
             title: l.title,
             lesson_type: l.lesson_type,
             duration_minutes: l.duration_minutes,
+            duration_text: l.duration_text || (l.duration_minutes ? `${l.duration_minutes} mins` : ''),
             is_preview: l.is_preview,
             sort_order: l.sort_order,
             unlocked,
             video_url: unlocked ? l.video_url : '',
             material_url: unlocked ? l.material_url : '',
-            content_text: unlocked ? l.content_text : 'Enroll in this course to unlock full lesson notes & video.',
+            pdf_url: unlocked ? l.pdf_url : '',
+            pdf_title: l.pdf_title || '',
+            pdf_size: l.pdf_size || '',
+            content_text: l.content_text || '',
           };
         }),
     }));
 
-    const reviews = await dbAll('SELECT * FROM reviews WHERE course_id = ? ORDER BY created_at DESC', [courseId]);
+    const reviews = await dbAll(
+      `SELECT r.*, TO_CHAR(r.created_at, 'FMMonth DD, YYYY') as formatted_date
+       FROM reviews r
+       WHERE r.course_id = ?
+       ORDER BY r.created_at DESC`,
+      [courseId]
+    );
 
     const batches = await dbAll(
       `SELECT b.*, u.full_name as faculty_name
@@ -181,15 +191,51 @@ router.get(
       [courseId]
     );
 
+    // Compute total duration and total lectures
+    const totalDurationMinutes = lessons.reduce((sum, l) => sum + (Number(l.duration_minutes) || 0), 0);
+    const durHours = Math.floor(totalDurationMinutes / 60);
+    const durMins = totalDurationMinutes % 60;
+    const totalDurationText = durHours > 0
+      ? (durMins > 0 ? `${durHours} hours ${durMins} minutes` : `${durHours} hours`)
+      : (durMins > 0 ? `${durMins} minutes` : 'Self-paced');
+
+    const learningOutcomes = (() => {
+      try {
+        const p1 = JSON.parse(String(course.learning_outcomes_json || '[]'));
+        if (Array.isArray(p1) && p1.length > 0) return p1;
+      } catch {}
+      try {
+        const p2 = JSON.parse(String(course.what_you_learn_json || '[]'));
+        if (Array.isArray(p2) && p2.length > 0) return p2;
+      } catch {}
+      return [];
+    })();
+
+    const requirements = (() => {
+      try {
+        const p1 = JSON.parse(String(course.requirements_json || '[]'));
+        if (Array.isArray(p1) && p1.length > 0) return p1;
+      } catch {}
+      if (course.prerequisites && String(course.prerequisites).trim()) {
+        return [String(course.prerequisites).trim()];
+      }
+      return [];
+    })();
+
     res.json({
       ...course,
-      what_you_learn: JSON.parse(String(course.what_you_learn_json || '[]')),
+      what_you_learn: learningOutcomes,
+      learning_outcomes: learningOutcomes,
+      requirements,
       faqs: JSON.parse(String(course.faqs_json || '[]')),
       modules: modulesWithLessons,
       reviews,
       batches,
       is_enrolled: isEnrolled,
       enrollment,
+      total_duration_minutes: totalDurationMinutes,
+      total_duration_text: totalDurationText,
+      total_lectures: lessons.length,
     });
   })
 );

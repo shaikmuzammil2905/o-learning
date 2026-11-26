@@ -1611,6 +1611,13 @@ export const AdminCourseModal: React.FC<{
                       </div>
                     </div>
 
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs flex items-center gap-2.5">
+                      <Star className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>
+                        <strong>Student Reviews:</strong> You can add and curate student testimonials anytime using the <strong>⭐ Reviews</strong> button in the Courses table.
+                      </span>
+                    </div>
+
                     <div className="flex flex-wrap items-center gap-6 pt-3 border-t border-slate-800">
                       <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-200">
                         <input
