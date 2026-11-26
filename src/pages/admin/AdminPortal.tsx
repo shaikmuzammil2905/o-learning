@@ -24,6 +24,7 @@ import {
   PauseCircle,
   PlayCircle,
   Plus,
+  Radio,
   RefreshCw,
   Save,
   Search,
@@ -45,6 +46,7 @@ import { CourseReportsModal } from '../../components/admin/CourseReportsModal';
 import { AdminCourseReviewsModal } from '../../components/admin/AdminCourseReviewsModal';
 import { TestAttemptsModal } from '../../components/admin/TestAttemptsModal';
 import { AdminQuizModal, type QuizRow } from '../../components/admin/AdminQuizModal';
+import { AdminLiveClassesSection } from '../../components/admin/AdminLiveClassesSection';
 import { ImageUploader } from '../../components/admin/ImageUploader';
 import { api } from '../../lib/api';
 import { uploadMediaToS3 } from '../../lib/s3';
@@ -58,6 +60,7 @@ export const ADMIN_LINKS: SidebarLink[] = [
   { to: '/admin/pdfs', label: 'PDF Management', icon: FileText },
   { to: '/admin/videos', label: 'Video Management', icon: Video },
   { to: '/admin/quizzes', label: 'Quizzes', icon: ClipboardCheck },
+  { to: '/admin/live-classes', label: 'Live Classes', icon: Radio },
   { to: '/admin/categories', label: 'Categories', icon: FolderKanban },
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/certificates', label: 'Certificates', icon: Award },
@@ -73,6 +76,7 @@ export type AdminSection =
   | 'pdfs'
   | 'videos'
   | 'quizzes'
+  | 'live-classes'
   | 'categories'
   | 'users'
   | 'certificates'
@@ -926,6 +930,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
     pdfs: { title: 'PDF Resources Management', subtitle: 'Upload worksheets, study notes, preview & sync live to students' },
     videos: { title: 'Video & Media Management', subtitle: 'Upload class recordings, homepage demo videos & set placements' },
     quizzes: { title: 'Quiz & Assessment Studio', subtitle: 'Configure mock tests, pricing, certificates & MCQ banks' },
+    'live-classes': { title: 'Live Classes & Zoom Scheduler', subtitle: 'Schedule Zoom meetings for enrolled learners and toggle visibility' },
     categories: { title: 'Course Categories', subtitle: 'Organize catalog taxonomy & category imagery' },
     users: { title: 'Users & Access Control', subtitle: 'Students, faculty, admins, roles & wallet credits' },
     certificates: { title: 'Certificates', subtitle: 'Issue, verify, revoke or manage completion credentials' },
@@ -2158,6 +2163,11 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* LIVE CLASSES & ZOOM SCHEDULER */}
+          {normalizedSection === 'live-classes' && (
+            <AdminLiveClassesSection onNotify={notify} />
           )}
 
           {/* 4. CATEGORIES MANAGEMENT */}

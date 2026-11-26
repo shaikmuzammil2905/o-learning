@@ -1745,7 +1745,15 @@ router.delete('/batches/:id', asyncHandler(async (req, res) => {
 router.get('/live-classes', asyncHandler(async (_req, res) => {
   res.json(
     (await dbAll(`
-        SELECT lc.*, c.title as course_title, u.full_name as faculty_name
+        SELECT lc.*,
+               COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) as end_at,
+               CASE
+                 WHEN lc.status = 'cancelled' THEN 'cancelled'
+                 WHEN NOW() < lc.scheduled_at THEN 'upcoming'
+                 WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 'live'
+                 ELSE 'completed'
+               END as live_status,
+               c.title as course_title, u.full_name as faculty_name
         FROM live_classes lc
         JOIN courses c ON c.id = lc.course_id
         LEFT JOIN users u ON u.id = lc.faculty_id
@@ -1755,27 +1763,68 @@ router.get('/live-classes', asyncHandler(async (_req, res) => {
 }));
 
 router.post('/live-classes', asyncHandler(async (req, res) => {
-  const { title, course_id, faculty_id, scheduled_at, duration_minutes = 60, meeting_url, status = 'upcoming', recording_url = '', description = '' } = req.body || {};
+  const { title, course_id, faculty_id, scheduled_at, end_at, duration_minutes, meeting_url, status = 'upcoming', recording_url = '', description = '' } = req.body || {};
   if (!title || !course_id || !scheduled_at || !meeting_url) {
-    res.status(400).json({ error: 'Title, course, scheduled time, and meeting URL are required.' });
+    res.status(400).json({ error: 'Title, course, scheduled time, and Zoom meeting URL are required.' });
     return;
   }
+  const startMs = new Date(scheduled_at).getTime();
+  const endDate = end_at ? new Date(end_at) : new Date(startMs + (Number(duration_minutes) || 60) * 60000);
+  const computedMins = Math.max(5, Math.round((endDate.getTime() - startMs) / 60000));
+  if (endDate.getTime() <= startMs) {
+    res.status(400).json({ error: 'End time must be after start time.' });
+    return;
+  }
+
   const r = (await dbRun(`
-      INSERT INTO live_classes (title, course_id, faculty_id, scheduled_at, duration_minutes, meeting_url, status, recording_url, description)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     RETURNING id`, [title, Number(course_id), faculty_id ? Number(faculty_id) : null, scheduled_at, Number(duration_minutes), meeting_url, status, recording_url, description]));
+      INSERT INTO live_classes (title, course_id, faculty_id, scheduled_at, end_at, duration_minutes, meeting_url, status, recording_url, description)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     RETURNING id`, [title, Number(course_id), faculty_id ? Number(faculty_id) : null, new Date(startMs).toISOString(), endDate.toISOString(), computedMins, meeting_url, status, recording_url, description]));
+
+  // Notify strictly enrolled students of this course
+  const courseRow = await dbGet<{ title: string }>('SELECT title FROM courses WHERE id = ?', [Number(course_id)]);
+  const enrolledStudents = await dbAll<{ student_id: number }>(
+    'SELECT student_id FROM enrollments WHERE course_id = ?',
+    [Number(course_id)]
+  );
+  const startStr = new Date(startMs).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  const endStr = endDate.toLocaleTimeString('en-IN', { timeStyle: 'short' });
+  for (const enr of enrolledStudents) {
+    await dbRun(
+      `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')`,
+      [
+        enr.student_id,
+        `New Live Class: ${title}`,
+        `${courseRow?.title || 'Course'} live Zoom session scheduled for ${startStr} – ${endStr}.`,
+      ]
+    );
+  }
+
   res.status(201).json((await dbGet('SELECT * FROM live_classes WHERE id = ?', [Number(r.lastInsertRowid)])));
 }));
 
 router.put('/live-classes/:id', asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const b = req.body || {};
+  let computedMins = b.duration_minutes ? Number(b.duration_minutes) : null;
+  let endAtIso: string | null = b.end_at ? new Date(b.end_at).toISOString() : null;
+  if (b.scheduled_at && b.end_at) {
+    const sMs = new Date(b.scheduled_at).getTime();
+    const eMs = new Date(b.end_at).getTime();
+    if (eMs <= sMs) {
+      res.status(400).json({ error: 'End time must be after start time.' });
+      return;
+    }
+    computedMins = Math.max(5, Math.round((eMs - sMs) / 60000));
+  }
+
   (await dbRun(`
     UPDATE live_classes
     SET title = COALESCE(?, title),
         course_id = COALESCE(?, course_id),
         faculty_id = COALESCE(?, faculty_id),
         scheduled_at = COALESCE(?, scheduled_at),
+        end_at = COALESCE(?, end_at),
         duration_minutes = COALESCE(?, duration_minutes),
         meeting_url = COALESCE(?, meeting_url),
         status = COALESCE(?, status),
@@ -1785,8 +1834,9 @@ router.put('/live-classes/:id', asyncHandler(async (req, res) => {
   `, [b.title ?? null,
   b.course_id ? Number(b.course_id) : null,
   b.faculty_id ? Number(b.faculty_id) : null,
-  b.scheduled_at ?? null,
-  b.duration_minutes ? Number(b.duration_minutes) : null,
+  b.scheduled_at ? new Date(b.scheduled_at).toISOString() : null,
+  endAtIso,
+  computedMins,
   b.meeting_url ?? null,
   b.status ?? null,
   b.recording_url ?? null,

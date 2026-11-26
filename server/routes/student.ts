@@ -52,15 +52,7 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     (await dbGet("SELECT COUNT(*) as c FROM certificates WHERE student_id = ? AND status = 'valid'", [sid])) as { c: number }
   ).c;
 
-  const liveClasses = (await dbAll(`
-      SELECT lc.*, c.title as course_title, u.full_name as faculty_name
-      FROM live_classes lc
-      JOIN courses c ON c.id = lc.course_id
-      LEFT JOIN users u ON u.id = lc.faculty_id
-      WHERE lc.status IN ('live', 'upcoming')
-      ORDER BY CASE lc.status WHEN 'live' THEN 0 ELSE 1 END, lc.scheduled_at ASC
-      LIMIT 4
-    `));
+  const liveClasses: Array<Record<string, unknown>> = [];
 
   const activeSub = (await dbGet(`
       SELECT us.*, sp.name as plan_name, sp.duration_months
@@ -873,17 +865,100 @@ router.get('/payments', asyncHandler(async (req, res) => {
   res.json({ payments, activeSubscription: activeSubscription || null });
 }));
 
-router.get('/live-classes', asyncHandler(async (_req, res) => {
+router.get('/live-classes', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const toggleRow = await dbGet<{ value_json: string }>("SELECT value_json FROM cms_settings WHERE key = 'live_classes_enabled'");
+  const enabled = toggleRow ? JSON.parse(toggleRow.value_json) !== false : true;
+  if (!enabled) {
+    res.status(403).json({ error: 'Live Classes are currently disabled by the administrator.', code: 'LIVE_CLASSES_DISABLED' });
+    return;
+  }
+
   const classes = (await dbAll(`
-      SELECT lc.*, c.title as course_title, u.full_name as faculty_name, b.name as batch_name
+      SELECT lc.id, lc.title, lc.course_id, lc.faculty_id, lc.batch_id, lc.scheduled_at,
+             COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) as end_at,
+             lc.duration_minutes, lc.recording_url, lc.description,
+             c.title as course_title, u.full_name as faculty_name, b.name as batch_name,
+             CASE
+               WHEN lc.status = 'cancelled' THEN 'cancelled'
+               WHEN NOW() < lc.scheduled_at THEN 'upcoming'
+               WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 'live'
+               ELSE 'completed'
+             END as status
       FROM live_classes lc
       JOIN courses c ON c.id = lc.course_id
+      INNER JOIN enrollments e ON e.course_id = lc.course_id AND e.student_id = ?
       LEFT JOIN users u ON u.id = lc.faculty_id
       LEFT JOIN batches b ON b.id = lc.batch_id
       WHERE lc.status != 'cancelled'
-      ORDER BY CASE lc.status WHEN 'live' THEN 0 WHEN 'upcoming' THEN 1 ELSE 2 END, lc.scheduled_at ASC
-    `));
+      ORDER BY
+        CASE
+          WHEN NOW() >= lc.scheduled_at AND NOW() <= COALESCE(lc.end_at, lc.scheduled_at + (lc.duration_minutes || ' minutes')::interval) THEN 0
+          WHEN NOW() < lc.scheduled_at THEN 1
+          ELSE 2
+        END,
+        lc.scheduled_at ASC
+    `, [sid]));
   res.json(classes);
+}));
+
+router.get('/live-classes/:id/join', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const lcId = Number(req.params.id);
+
+  const toggleRow = await dbGet<{ value_json: string }>("SELECT value_json FROM cms_settings WHERE key = 'live_classes_enabled'");
+  const enabled = toggleRow ? JSON.parse(toggleRow.value_json) !== false : true;
+  if (!enabled) {
+    res.status(403).json({ error: 'Live Classes are currently disabled.' });
+    return;
+  }
+
+  const lc = await dbGet<{
+    id: number;
+    course_id: number;
+    title: string;
+    meeting_url: string;
+    scheduled_at: string;
+    end_at: string;
+    duration_minutes: number;
+    status: string;
+  }>(
+    `SELECT *, COALESCE(end_at, scheduled_at + (duration_minutes || ' minutes')::interval) as end_at
+     FROM live_classes WHERE id = ?`,
+    [lcId]
+  );
+
+  if (!lc || lc.status === 'cancelled') {
+    res.status(404).json({ error: 'Live class not found or was cancelled.' });
+    return;
+  }
+
+  // Strictly verify enrollment in this course
+  if (req.user!.role !== 'admin') {
+    const enrolled = await dbGet(
+      'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
+      [sid, lc.course_id]
+    );
+    if (!enrolled) {
+      res.status(403).json({ error: 'Access Denied: You must be enrolled in this course to join its live class.' });
+      return;
+    }
+  }
+
+  const now = Date.now();
+  const startMs = new Date(lc.scheduled_at).getTime();
+  const endMs = new Date(lc.end_at).getTime();
+
+  if (now > endMs) {
+    res.status(403).json({ error: 'This live class has already ended.' });
+    return;
+  }
+  if (now < startMs - 10 * 60 * 1000) {
+    res.status(403).json({ error: 'This meeting has not started yet. You can join 10 minutes before the scheduled start time.' });
+    return;
+  }
+
+  res.json({ meeting_url: lc.meeting_url, title: lc.title });
 }));
 
 router.get('/tests', asyncHandler(async (req, res) => {
@@ -981,19 +1056,6 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
         code: 'ENROLLMENT_REQUIRED',
         course_id: test.course_id,
         course_slug: test.course_slug,
-      });
-      return;
-    }
-  } else {
-    // If it's a general platform test, ensure the student has at least one active enrollment on the platform
-    const anyEnrollment = await dbGet<{ id: number }>(
-      'SELECT id FROM enrollments WHERE student_id = ? LIMIT 1',
-      [sid]
-    );
-    if (!anyEnrollment && req.user!.role !== 'admin') {
-      res.status(403).json({
-        error: 'Enrollment Required: You must be enrolled in at least one course on O-Learning to access mock exams.',
-        code: 'ENROLLMENT_REQUIRED',
       });
       return;
     }

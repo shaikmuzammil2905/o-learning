@@ -4,6 +4,7 @@ import { subscribePlatformUpdates } from '../lib/realtime';
 import type { Batch, Category, CmsSettings, Course, PdfResource, SubscriptionPlan, TestItem, VideoResource } from '../types';
 
 const DEFAULT_CMS: CmsSettings = {
+  live_classes_enabled: true,
   brand: {
     name: 'O-LEARNING PLATFORM',
     tagline: 'Learn Today, Lead Tomorrow!',

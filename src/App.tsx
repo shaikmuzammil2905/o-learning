@@ -354,6 +354,14 @@ export default function App() {
               }
             />
             <Route
+              path="/admin/live-classes"
+              element={
+                <RequireRole roles={['admin']}>
+                  <AdminPortal section="live-classes" />
+                </RequireRole>
+              }
+            />
+            <Route
               path="/admin/settings"
               element={
                 <RequireRole roles={['admin']}>

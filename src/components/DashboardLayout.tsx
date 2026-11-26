@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useAuth } from '../context/AuthContext';
+import { useSite } from '../context/SiteContext';
 
 export interface SidebarLink {
   to: string;
@@ -40,7 +41,13 @@ export function DashboardLayout({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user, logout } = useAuth();
+  const { cms } = useSite();
   const navigate = useNavigate();
+
+  const visibleLinks = links.filter((item) => {
+    if (item.to === '/student/live' && cms.live_classes_enabled === false) return false;
+    return true;
+  });
 
   const handleLogout = async () => {
     await logout();
@@ -77,7 +84,7 @@ export function DashboardLayout({
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {links.map((item) => {
+          {visibleLinks.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -156,7 +163,7 @@ export function DashboardLayout({
               </button>
             </div>
             <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-              {links.map((item) => {
+              {visibleLinks.map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

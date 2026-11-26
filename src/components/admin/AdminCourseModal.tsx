@@ -175,15 +175,6 @@ export const AdminCourseModal: React.FC<{
   // Step 3 Course Content: Sections & Lessons
   const [sections, setSections] = useState<SectionWizardItem[]>([]);
 
-  // Step 5 Customer / Student Reviews (Admin-managed)
-  const [courseReviews, setCourseReviews] = useState<
-    Array<{ id?: number; student_name: string; rating: number; comment: string; review_date: string }>
-  >([]);
-  const [revName, setRevName] = useState('');
-  const [revRating, setRevRating] = useState(5);
-  const [revComment, setRevComment] = useState('');
-  const [revDate, setRevDate] = useState(() => new Date().toISOString().split('T')[0]);
-
   // S3 Upload states for individual lessons
   const [uploadingMediaFor, setUploadingMediaFor] = useState<{
     sectionIdx: number;
@@ -214,22 +205,9 @@ export const AdminCourseModal: React.FC<{
       if (initial?.id) {
         setCourseId(initial.id);
         setLoadingFull(true);
-        api<{ course: any; sections: any; reviews?: any[] }>(`/api/admin/courses/${initial.id}/full`)
+        api<{ course: any; sections: any }>(`/api/admin/courses/${initial.id}/full`)
           .then((res) => {
             const c = res.course || {};
-            if (Array.isArray(res.reviews)) {
-              setCourseReviews(
-                res.reviews.map((r: any) => ({
-                  id: r.id,
-                  student_name: r.student_name || '',
-                  rating: Number(r.rating) || 5,
-                  comment: r.comment || '',
-                  review_date: r.review_date || (r.created_at ? String(r.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
-                }))
-              );
-            } else {
-              setCourseReviews([]);
-            }
             setForm({
               title: c.title || '',
               slug: c.slug || '',
@@ -333,7 +311,6 @@ export const AdminCourseModal: React.FC<{
       } else {
         // New Course
         setCourseId(null);
-        setCourseReviews([]);
         initFallbackFromInitial();
       }
     }
@@ -671,71 +648,6 @@ export const AdminCourseModal: React.FC<{
     );
   };
 
-  const pendingAutoDurationRef = useRef<Set<string>>(new Set());
-
-  const formatDurationLabel = (totalSeconds: number): string => {
-    const secs = Math.max(0, Math.round(totalSeconds));
-    if (secs < 60) return `${secs} sec`;
-    if (secs < 3600) {
-      const m = Math.floor(secs / 60);
-      const s = secs % 60;
-      return s === 0 ? `${m} min` : `${m} min ${s} sec`;
-    }
-    const h = Math.floor(secs / 3600);
-    const m = Math.floor((secs % 3600) / 60);
-    return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
-  };
-
-  const parseDurationToMinutes = (text: string): number => {
-    const clean = text.trim().toLowerCase();
-    if (!clean) return 0;
-    const hrMatch = clean.match(/(\d+(?:\.\d+)?)\s*h/);
-    const minMatch = clean.match(/(\d+(?:\.\d+)?)\s*m/);
-    const secMatch = clean.match(/(\d+(?:\.\d+)?)\s*s/);
-    if (hrMatch || minMatch || secMatch) {
-      const hrs = hrMatch ? Number(hrMatch[1]) : 0;
-      const mins = minMatch ? Number(minMatch[1]) : 0;
-      const secs = secMatch ? Number(secMatch[1]) : 0;
-      const total = Math.round(hrs * 60 + mins + secs / 60);
-      return total > 0 ? total : (secs > 0 ? 1 : 0);
-    }
-    if (clean.includes(':')) {
-      const parts = clean.split(':').map(Number);
-      if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-        return Math.max(1, Math.round(parts[0] + parts[1] / 60));
-      }
-      if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-        return Math.max(1, Math.round(parts[0] * 60 + parts[1] + (parts[2] || 0) / 60));
-      }
-    }
-    const num = parseFloat(clean);
-    return !isNaN(num) && num > 0 ? Math.round(num) : 0;
-  };
-
-  const getLocalVideoDuration = (file: File): Promise<number> => {
-    return new Promise((resolve) => {
-      const url = URL.createObjectURL(file);
-      const video = document.createElement('video');
-      video.preload = 'metadata';
-      const timer = setTimeout(() => {
-        URL.revokeObjectURL(url);
-        resolve(0);
-      }, 4000);
-      video.onloadedmetadata = () => {
-        clearTimeout(timer);
-        const dur = isFinite(video.duration) ? video.duration : 0;
-        URL.revokeObjectURL(url);
-        resolve(dur);
-      };
-      video.onerror = () => {
-        clearTimeout(timer);
-        URL.revokeObjectURL(url);
-        resolve(0);
-      };
-      video.src = url;
-    });
-  };
-
   // Upload S3 Video or PDF for Lesson
   const handleLessonFileUpload = async (
     sIdx: number,
@@ -752,27 +664,15 @@ export const AdminCourseModal: React.FC<{
         : ['application/pdf'];
       const maxBytes = isVideo ? 500 * 1024 * 1024 : 50 * 1024 * 1024;
 
-      const detectedSeconds = isVideo ? await getLocalVideoDuration(file) : 0;
-
       const res = await uploadMediaToS3(file, folder, {
         allowedTypes: allowed,
         maxSizeBytes: maxBytes,
       });
 
       if (isVideo) {
-        const durationPatch =
-          detectedSeconds > 0
-            ? {
-                duration_minutes: Math.max(1, Math.round(detectedSeconds / 60)),
-                duration_text: formatDurationLabel(detectedSeconds),
-              }
-            : {};
-        if (detectedSeconds <= 0) {
-          pendingAutoDurationRef.current.add(`${sIdx}-${lIdx}`);
-        }
         updateLesson(sIdx, lIdx, {
           video_url: res.url,
-          ...durationPatch,
+          duration_text: '44:00',
         });
       } else {
         const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
@@ -857,10 +757,6 @@ export const AdminCourseModal: React.FC<{
         await api(`/api/admin/courses/${activeCid}/curriculum-full`, {
           method: 'PUT',
           body: JSON.stringify({ sections }),
-        });
-        await api(`/api/admin/courses/${activeCid}/reviews-sync`, {
-          method: 'PUT',
-          body: JSON.stringify({ reviews: courseReviews }),
         });
       }
 
@@ -1369,7 +1265,6 @@ export const AdminCourseModal: React.FC<{
                                         id={`vid-upload-${sIdx}-${lIdx}`}
                                         className="hidden"
                                         accept="video/mp4,video/webm,video/quicktime"
-                                        onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
                                           if (file) handleLessonFileUpload(sIdx, lIdx, file, 'video');
@@ -1387,91 +1282,38 @@ export const AdminCourseModal: React.FC<{
                                     </div>
                                   </div>
 
-                                  <div className="relative">
-                                    <input
-                                      value={les.video_url}
-                                      onChange={(e) => {
-                                        pendingAutoDurationRef.current.add(`${sIdx}-${lIdx}`);
-                                        updateLesson(sIdx, lIdx, { video_url: e.target.value });
-                                      }}
-                                      placeholder="Direct S3 URL or YouTube/Vimeo embed link"
-                                      className={`${inputCls} ${les.video_url ? 'pr-9' : ''}`}
-                                    />
-                                    {les.video_url && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          pendingAutoDurationRef.current.delete(`${sIdx}-${lIdx}`);
-                                          updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
-                                          const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
-                                          if (fileInput) fileInput.value = '';
-                                        }}
-                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-400 transition cursor-pointer"
-                                        title="Clear video URL"
-                                      >
-                                        <X className="h-4 w-4" />
-                                      </button>
-                                    )}
-                                  </div>
+                                  <input
+                                    value={les.video_url}
+                                    onChange={(e) => updateLesson(sIdx, lIdx, { video_url: e.target.value })}
+                                    placeholder="Direct S3 URL or YouTube/Vimeo embed link"
+                                    className={inputCls}
+                                  />
 
                                   {/* Video Player Preview (CodTech Screenshot 5 & 6) */}
                                   {les.video_url && (
-                                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner group">
+                                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner">
                                       <video
                                         key={les.video_url}
                                         src={les.video_url}
                                         controls
                                         preload="metadata"
-                                        onLoadedMetadata={(e) => {
-                                          const key = `${sIdx}-${lIdx}`;
-                                          const dur = e.currentTarget.duration;
-                                          if (
-                                            isFinite(dur) &&
-                                            dur > 0 &&
-                                            (pendingAutoDurationRef.current.has(key) || !les.duration_text)
-                                          ) {
-                                            pendingAutoDurationRef.current.delete(key);
-                                            updateLesson(sIdx, lIdx, {
-                                              duration_minutes: Math.max(1, Math.round(dur / 60)),
-                                              duration_text: formatDurationLabel(dur),
-                                            });
-                                          }
-                                        }}
                                         className="w-full h-full object-contain"
                                       />
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          pendingAutoDurationRef.current.delete(`${sIdx}-${lIdx}`);
-                                          updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
-                                          const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
-                                          if (fileInput) fileInput.value = '';
-                                        }}
-                                        className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-rose-600 text-white text-[11px] font-bold backdrop-blur-md transition-colors cursor-pointer border border-white/20 shadow-md"
-                                        title="Remove video to upload a new one"
-                                      >
-                                        <Trash2 className="h-3 w-3" />
-                                        Remove Video
-                                      </button>
                                     </div>
                                   )}
 
                                   <div className="grid grid-cols-2 gap-3 pt-1">
                                     <div>
-                                      <label className="block text-[11px] text-slate-400 mb-1">
-                                        Duration (Auto-detected, Editable)
-                                      </label>
+                                      <label className="block text-[11px] text-slate-400 mb-1">Duration (Mins)</label>
                                       <input
-                                        type="text"
-                                        value={les.duration_text || (les.duration_minutes ? `${les.duration_minutes} min` : '')}
-                                        onChange={(e) => {
-                                          const val = e.target.value;
+                                        type="number"
+                                        value={les.duration_minutes}
+                                        onChange={(e) =>
                                           updateLesson(sIdx, lIdx, {
-                                            duration_text: val,
-                                            duration_minutes: parseDurationToMinutes(val),
-                                          });
-                                        }}
-                                        placeholder="e.g. 10 sec, 10 min, 1 hr 15 min"
+                                            duration_minutes: Number(e.target.value),
+                                            duration_text: `${e.target.value}:00`,
+                                          })
+                                        }
                                         className={inputCls}
                                       />
                                     </div>
@@ -1503,7 +1345,6 @@ export const AdminCourseModal: React.FC<{
                                         id={`pdf-upload-${sIdx}-${lIdx}`}
                                         className="hidden"
                                         accept="application/pdf,.pdf"
-                                        onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
                                           if (file) handleLessonFileUpload(sIdx, lIdx, file, 'pdf');
@@ -1531,7 +1372,7 @@ export const AdminCourseModal: React.FC<{
                                     <input
                                       value={les.pdf_url}
                                       onChange={(e) => updateLesson(sIdx, lIdx, { pdf_url: e.target.value })}
-                                      placeholder="Paste Study Material / PDF URL link (or upload to S3)"
+                                      placeholder="https://...s3.amazonaws.com/...pdf"
                                       className={inputCls}
                                     />
                                   </div>
@@ -1545,28 +1386,14 @@ export const AdminCourseModal: React.FC<{
                                           <p className="text-[11px] text-slate-400">{les.pdf_size || '3.2 MB'} · Ready for enrolled learners</p>
                                         </div>
                                       </div>
-                                      <div className="flex items-center gap-3">
-                                        <a
-                                          href={les.pdf_url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
-                                        >
-                                          <ExternalLink className="h-3.5 w-3.5" /> View PDF
-                                        </a>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            updateLesson(sIdx, lIdx, { pdf_url: '', pdf_title: '', pdf_size: '' });
-                                            const fileInput = document.getElementById(`pdf-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
-                                            if (fileInput) fileInput.value = '';
-                                          }}
-                                          className="inline-flex items-center gap-1 text-xs font-bold text-rose-400 hover:text-rose-300 cursor-pointer transition border-none bg-transparent"
-                                          title="Remove this PDF"
-                                        >
-                                          <Trash2 className="h-3.5 w-3.5" /> Remove
-                                        </button>
-                                      </div>
+                                      <a
+                                        href={les.pdf_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
+                                      >
+                                        <ExternalLink className="h-3.5 w-3.5" /> View PDF
+                                      </a>
                                     </div>
                                   )}
                                 </div>
@@ -1848,119 +1675,11 @@ export const AdminCourseModal: React.FC<{
                       </div>
                     </div>
 
-                    {/* Admin-Managed Customer / Student Reviews */}
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-4">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div>
-                          <h4 className="font-display font-bold text-sm text-white flex items-center gap-2">
-                            <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                            Customer / Student Reviews ({courseReviews.length})
-                          </h4>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Add 5–10 authentic customer reviews with real names. Only admin-added reviews appear on the course page.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Add Review Form */}
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-900/90 p-3 rounded-xl border border-slate-800">
-                        <div className="sm:col-span-4">
-                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Student Name *</label>
-                          <input
-                            value={revName}
-                            onChange={(e) => setRevName(e.target.value)}
-                            placeholder="e.g. Rohan Kulkarni"
-                            className={inputCls}
-                          />
-                        </div>
-                        <div className="sm:col-span-4">
-                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Star Rating</label>
-                          <select
-                            value={revRating}
-                            onChange={(e) => setRevRating(Number(e.target.value))}
-                            className={inputCls}
-                          >
-                            <option value={5}>★★★★★ (5 Stars)</option>
-                            <option value={4}>★★★★☆ (4 Stars)</option>
-                            <option value={3}>★★★☆☆ (3 Stars)</option>
-                            <option value={2}>★★☆☆☆ (2 Stars)</option>
-                            <option value={1}>★☆☆☆☆ (1 Star)</option>
-                          </select>
-                        </div>
-                        <div className="sm:col-span-4">
-                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Review Date</label>
-                          <input
-                            type="date"
-                            value={revDate}
-                            onChange={(e) => setRevDate(e.target.value)}
-                            className={inputCls}
-                          />
-                        </div>
-                        <div className="sm:col-span-9">
-                          <input
-                            value={revComment}
-                            onChange={(e) => setRevComment(e.target.value)}
-                            placeholder="Write student feedback / course review..."
-                            className={inputCls}
-                          />
-                        </div>
-                        <div className="sm:col-span-3 flex items-stretch">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!revName.trim() || !revComment.trim()) return;
-                              setCourseReviews((prev) => [
-                                {
-                                  student_name: revName.trim(),
-                                  rating: revRating,
-                                  comment: revComment.trim(),
-                                  review_date: revDate || new Date().toISOString().split('T')[0],
-                                },
-                                ...prev,
-                              ]);
-                              setRevName('');
-                              setRevComment('');
-                              setRevRating(5);
-                            }}
-                            className="w-full rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold px-3 py-2 flex items-center justify-center gap-1 cursor-pointer transition"
-                          >
-                            <Plus className="w-3.5 h-3.5" /> Add Review
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Added Reviews List */}
-                      {courseReviews.length > 0 && (
-                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                          {courseReviews.map((rev, rIdx) => (
-                            <div
-                              key={rIdx}
-                              className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs"
-                            >
-                              <div className="space-y-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-bold text-white">{rev.student_name}</span>
-                                  <span className="text-amber-400 text-[11px]">
-                                    {'★'.repeat(rev.rating)}
-                                  </span>
-                                  <span className="text-[10px] text-slate-500">{rev.review_date}</span>
-                                </div>
-                                <p className="text-slate-300 leading-relaxed break-words">"{rev.comment}"</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCourseReviews((prev) => prev.filter((_, idx) => idx !== rIdx))
-                                }
-                                className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer shrink-0"
-                                title="Remove Review"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs flex items-center gap-2.5">
+                      <Star className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>
+                        <strong>Student Reviews:</strong> You can add and curate student testimonials anytime using the <strong>⭐ Reviews</strong> button in the Courses table.
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-6 pt-3 border-t border-slate-800">

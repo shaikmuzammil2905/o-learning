@@ -106,10 +106,9 @@ export function StudentDashboard() {
           {/* Quick Access Tiles */}
           <div>
             <h2 className="font-display font-bold text-base text-[#002B7A] mb-3">Quick Access</h2>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
               {[
                 { to: '/student/courses', label: 'My Courses', icon: BookOpen },
-                { to: '/student/live', label: 'Live Classes', icon: Radio },
                 { to: '/student/tests', label: 'Tests', icon: ClipboardCheck },
                 { to: '/student/payments', label: 'Payments', icon: CreditCard },
                 { to: '/student/certificates', label: 'Certificates', icon: Award },
@@ -133,9 +132,9 @@ export function StudentDashboard() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="space-y-4">
             {/* CONTINUE LEARNING */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-bold text-lg text-[#002B7A]">Continue Learning</h2>
                 <Link to="/courses" className="text-xs font-bold text-[#0052CC] hover:underline">
@@ -198,72 +197,6 @@ export function StudentDashboard() {
                   ))}
                 </div>
               )}
-            </div>
-
-            {/* Live Classes & Notifications */}
-            <div className="lg:col-span-4 space-y-5">
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-display font-bold text-base text-[#002B7A]">Live Classes</h3>
-                  <Link to="/student/live" className="text-xs font-bold text-[#0052CC]">
-                    View All
-                  </Link>
-                </div>
-                {data.liveClasses.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">No live classes scheduled.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {data.liveClasses.slice(0, 3).map((lc) => (
-                      <div key={lc.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-[#0052CC] truncate">
-                            {lc.course_title}
-                          </span>
-                          {lc.status === 'live' ? (
-                            <span className="px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold animate-pulse">
-                              LIVE
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#0052CC] text-[10px] font-bold">
-                              UPCOMING
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-bold text-xs text-slate-900 mt-1">{lc.title}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {formatDateTime(lc.scheduled_at)}
-                        </p>
-                        <a
-                          href={lc.meeting_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-2.5 inline-flex items-center justify-center w-full py-2 rounded-lg bg-[#FF7A00] text-white text-xs font-bold"
-                        >
-                          {lc.status === 'live' ? 'Join Live Class' : 'Open Class Link'}
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-                <h3 className="font-display font-bold text-base text-[#002B7A] flex items-center gap-2 mb-3">
-                  <Bell className="w-4 h-4 text-[#FF7A00]" /> Notifications
-                </h3>
-                {data.notifications.length === 0 ? (
-                  <p className="text-xs text-slate-500">All caught up!</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.notifications.slice(0, 4).map((n) => (
-                      <div key={n.id} className="text-xs p-2.5 rounded-xl bg-blue-50/60 border border-blue-100">
-                        <p className="font-bold text-slate-800">{n.title}</p>
-                        <p className="text-slate-600 mt-0.5">{n.message}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         </div>

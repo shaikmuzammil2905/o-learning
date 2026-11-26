@@ -137,6 +137,7 @@ export interface LiveClass {
   faculty_name?: string;
   batch_name?: string;
   scheduled_at: string;
+  end_at?: string;
   duration_minutes: number;
   meeting_url: string;
   status: 'live' | 'upcoming' | 'completed' | 'cancelled';
@@ -207,6 +208,7 @@ export interface Certificate {
 }
 
 export interface CmsSettings {
+  live_classes_enabled?: boolean;
   brand: {
     name: string;
     tagline: string;

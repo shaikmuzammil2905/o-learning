@@ -523,6 +523,7 @@ export async function initDatabase(): Promise<void> {
   await safeAddCol('lessons', "pdf_size TEXT NOT NULL DEFAULT ''");
   await safeAddCol('lessons', "duration_text TEXT NOT NULL DEFAULT ''");
   await safeAddCol('lessons', "video_source TEXT NOT NULL DEFAULT 's3'");
+  await safeAddCol('live_classes', 'end_at TIMESTAMPTZ');
   // Allow 'test' in payments.item_type CHECK constraint
   try {
     await dbRun('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_item_type_check');
