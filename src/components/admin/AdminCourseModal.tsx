@@ -489,72 +489,107 @@ export const AdminCourseModal: React.FC<{
   };
 
   const removeLesson = (sIdx: number, lIdx: number) => {
-    setSections((prev) => {
-      const copy = [...prev];
-      const sec = copy[sIdx];
-      if (sec.lessons.length <= 1) {
-        alert('Each section must have at least one lesson.');
-        return prev;
-      }
-      copy[sIdx] = { ...sec, lessons: sec.lessons.filter((_, i) => i !== lIdx) };
-      return copy;
-    });
+    const sec = sections[sIdx];
+    if (!sec || sec.lessons.length <= 1) {
+      alert('Each section must have at least one lesson.');
+      return;
+    }
+    setSections((prev) =>
+      prev.map((s, idx) =>
+        idx === sIdx ? { ...s, lessons: s.lessons.filter((_, i) => i !== lIdx) } : s
+      )
+    );
   };
 
   // Chapter Quiz Helpers
   const toggleLessonQuiz = (sIdx: number, lIdx: number) => {
-    setSections((prev) => {
-      const copy = [...prev];
-      const sec = copy[sIdx];
-      const les = sec.lessons[lIdx];
-      if (les.quiz) {
-        if (!window.confirm('Remove this chapter quiz and its questions?')) return prev;
-        les.quiz = null;
-      } else {
-        les.quiz = {
-          title: `${les.title} Assessment Quiz`,
-          duration_minutes: 15,
-          total_marks: 4,
-          pass_marks: 2,
-          questions: [
-            {
-              question_text: 'What is the primary topic covered in this chapter?',
-              options: ['Option A (Sample)', 'Option B (Correct)', 'Option C (Sample)', 'Option D (Sample)'],
-              correct_answer: 'Option B (Correct)',
-              marks: 2,
-              explanation: 'Option B accurately summarizes the core chapter methodology.',
-            },
-            {
-              question_text: 'Which principle should be applied when completing practical exercises?',
-              options: ['Consistent practice and review', 'Skipping prerequisite steps', 'Ignoring documentation', 'Guessing answers'],
-              correct_answer: 'Consistent practice and review',
-              marks: 2,
-              explanation: 'Consistent practice guarantees retention and technical mastery.',
-            },
-          ],
-        };
-        les.activeLessonTab = 'quiz';
-      }
-      return copy;
-    });
+    const currentLes = sections[sIdx]?.lessons[lIdx];
+    if (!currentLes) return;
+
+    if (currentLes.quiz) {
+      if (!window.confirm('Remove this chapter quiz and its questions?')) return;
+      setSections((prev) =>
+        prev.map((sec, si) =>
+          si !== sIdx
+            ? sec
+            : {
+                ...sec,
+                lessons: sec.lessons.map((les, li) =>
+                  li !== lIdx ? les : { ...les, quiz: null }
+                ),
+              }
+        )
+      );
+    } else {
+      const newQuiz = {
+        title: `${currentLes.title} Assessment Quiz`,
+        duration_minutes: 15,
+        total_marks: 4,
+        pass_marks: 2,
+        questions: [
+          {
+            question_text: 'What is the primary topic covered in this chapter?',
+            options: ['Option A (Sample)', 'Option B (Correct)', 'Option C (Sample)', 'Option D (Sample)'],
+            correct_answer: 'Option B (Correct)',
+            marks: 2,
+            explanation: 'Option B accurately summarizes the core chapter methodology.',
+          },
+          {
+            question_text: 'Which principle should be applied when completing practical exercises?',
+            options: ['Consistent practice and review', 'Skipping prerequisite steps', 'Ignoring documentation', 'Guessing answers'],
+            correct_answer: 'Consistent practice and review',
+            marks: 2,
+            explanation: 'Consistent practice guarantees retention and technical mastery.',
+          },
+        ],
+      };
+      setSections((prev) =>
+        prev.map((sec, si) =>
+          si !== sIdx
+            ? sec
+            : {
+                ...sec,
+                lessons: sec.lessons.map((les, li) =>
+                  li !== lIdx ? les : { ...les, quiz: newQuiz, activeLessonTab: 'quiz' }
+                ),
+              }
+        )
+      );
+    }
   };
 
   const addQuizQuestion = (sIdx: number, lIdx: number) => {
-    setSections((prev) => {
-      const copy = [...prev];
-      const les = copy[sIdx].lessons[lIdx];
-      if (!les.quiz) return prev;
-      const qNum = les.quiz.questions.length + 1;
-      les.quiz.questions.push({
-        question_text: `Question ${qNum}`,
-        options: ['Option A', 'Option B', 'Option C', 'Option D'],
-        correct_answer: 'Option A',
-        marks: 2,
-        explanation: '',
-      });
-      les.quiz.total_marks = les.quiz.questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
-      return copy;
-    });
+    setSections((prev) =>
+      prev.map((sec, si) => {
+        if (si !== sIdx) return sec;
+        return {
+          ...sec,
+          lessons: sec.lessons.map((les, li) => {
+            if (li !== lIdx || !les.quiz) return les;
+            const qNum = les.quiz.questions.length + 1;
+            const nextQuestions = [
+              ...les.quiz.questions,
+              {
+                question_text: `Question ${qNum}`,
+                options: ['Option A', 'Option B', 'Option C', 'Option D'],
+                correct_answer: 'Option A',
+                marks: 2,
+                explanation: '',
+              },
+            ];
+            const nextTotalMarks = nextQuestions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
+            return {
+              ...les,
+              quiz: {
+                ...les.quiz,
+                questions: nextQuestions,
+                total_marks: nextTotalMarks,
+              },
+            };
+          }),
+        };
+      })
+    );
   };
 
   const updateQuizQuestion = (
@@ -563,25 +598,53 @@ export const AdminCourseModal: React.FC<{
     qIdx: number,
     patch: Partial<ChapterQuizQuestion>
   ) => {
-    setSections((prev) => {
-      const copy = [...prev];
-      const les = copy[sIdx].lessons[lIdx];
-      if (!les.quiz) return prev;
-      les.quiz.questions[qIdx] = { ...les.quiz.questions[qIdx], ...patch };
-      les.quiz.total_marks = les.quiz.questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
-      return copy;
-    });
+    setSections((prev) =>
+      prev.map((sec, si) => {
+        if (si !== sIdx) return sec;
+        return {
+          ...sec,
+          lessons: sec.lessons.map((les, li) => {
+            if (li !== lIdx || !les.quiz) return les;
+            const nextQuestions = les.quiz.questions.map((q, qi) =>
+              qi === qIdx ? { ...q, ...patch } : q
+            );
+            const nextTotalMarks = nextQuestions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
+            return {
+              ...les,
+              quiz: {
+                ...les.quiz,
+                questions: nextQuestions,
+                total_marks: nextTotalMarks,
+              },
+            };
+          }),
+        };
+      })
+    );
   };
 
   const removeQuizQuestion = (sIdx: number, lIdx: number, qIdx: number) => {
-    setSections((prev) => {
-      const copy = [...prev];
-      const les = copy[sIdx].lessons[lIdx];
-      if (!les.quiz) return prev;
-      les.quiz.questions = les.quiz.questions.filter((_, i) => i !== qIdx);
-      les.quiz.total_marks = les.quiz.questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
-      return copy;
-    });
+    setSections((prev) =>
+      prev.map((sec, si) => {
+        if (si !== sIdx) return sec;
+        return {
+          ...sec,
+          lessons: sec.lessons.map((les, li) => {
+            if (li !== lIdx || !les.quiz) return les;
+            const nextQuestions = les.quiz.questions.filter((_, i) => i !== qIdx);
+            const nextTotalMarks = nextQuestions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
+            return {
+              ...les,
+              quiz: {
+                ...les.quiz,
+                questions: nextQuestions,
+                total_marks: nextTotalMarks,
+              },
+            };
+          }),
+        };
+      })
+    );
   };
 
   // Upload S3 Video or PDF for Lesson
