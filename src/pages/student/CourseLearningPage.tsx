@@ -212,14 +212,14 @@ export function CourseLearningPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Main Lesson Player */}
-        <div className="lg:col-span-8 space-y-5">
+        <div className="lg:col-span-8 space-y-3.5">
           {activeLesson ? (
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               {activeLesson.video_url ? (
                 <div
-                  className="bg-slate-950 aspect-video select-none"
+                  className="bg-slate-950 aspect-video lg:max-h-[420px] flex items-center justify-center select-none"
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   <video
@@ -227,6 +227,7 @@ export function CourseLearningPage() {
                     key={activeLesson.id}
                     src={activeLesson.video_url}
                     controls
+                    playsInline
                     controlsList="nodownload"
                     disablePictureInPicture
                     onContextMenu={(e) => e.preventDefault()}
@@ -272,13 +273,13 @@ export function CourseLearningPage() {
                 </div>
               )}
 
-              <div className="p-6 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div>
-                    <h2 className="font-display font-bold text-xl text-[#0F172A]">
+                    <h2 className="font-display font-bold text-lg text-[#0F172A]">
                       {activeLesson.title}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-1 capitalize">
+                    <p className="text-xs text-slate-500 mt-0.5 capitalize">
                       {activeLesson.lesson_type} · {activeLesson.duration_minutes} Minutes
                     </p>
                   </div>
@@ -305,7 +306,7 @@ export function CourseLearningPage() {
                   </div>
                 )}
 
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-sm text-slate-700 leading-relaxed">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700 leading-relaxed">
                   {activeLesson.content_text || 'Follow along with the instructor and review the key concepts below.'}
                 </div>
 
@@ -353,7 +354,7 @@ export function CourseLearningPage() {
 
           {/* CHAPTER PDF STUDY NOTES (Your Addition #1) */}
           {activeLesson && (activeLesson.pdf_url || (activeLesson as any).material_url) ? (
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
@@ -398,8 +399,8 @@ export function CourseLearningPage() {
               const displayAttempt = activeResult || pastAttempt;
 
               return (
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold uppercase tracking-wider">
@@ -526,13 +527,13 @@ export function CourseLearningPage() {
                         </span>
                       </div>
 
-                      <div className="space-y-4">
+                      <div className="space-y-3">
                         {(qz.questions || []).map((qst: any, qIdx: number) => (
-                          <div key={qst.id || qIdx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                          <div key={qst.id || qIdx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                             <p className="font-bold text-xs text-slate-900 leading-snug">
                               {qIdx + 1}. {qst.question_text}
                             </p>
-                            <div className="space-y-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               {(qst.options || []).map((opt: string, oIdx: number) => {
                                 const isChecked = quizAnswers[String(qst.id)] === opt;
                                 return (
@@ -587,7 +588,7 @@ export function CourseLearningPage() {
           ) : null}
 
           {/* COURSE NOTES SECTION (Requirement 1: Course Completion & PDF Notes Download System) */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -721,8 +722,8 @@ export function CourseLearningPage() {
         </div>
 
         {/* Course Curriculum Sidebar */}
-        <div className="lg:col-span-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="lg:col-span-4 lg:sticky lg:top-20">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <div className="flex items-center justify-between text-xs font-bold mb-2">
                 <span className="text-[#002B7A]">Course Progress</span>
