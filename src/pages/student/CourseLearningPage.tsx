@@ -58,6 +58,7 @@ export function CourseLearningPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewNote, setPreviewNote] = useState<NoteItem | null>(null);
+  const [activePdfViewer, setActivePdfViewer] = useState<{ title: string; url: string } | null>(null);
   const [downloadMsg, setDownloadMsg] = useState('');
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
   const [quizResult, setQuizResult] = useState<any>(null);
@@ -72,11 +73,11 @@ export function CourseLearningPage() {
     setRetakingQuiz(false);
   }, [activeLesson?.id]);
 
-  const handleDownloadChapterPdf = async (pdfUrl: string, lessonId: number) => {
+  const handleViewChapterPdf = async (pdfUrl: string, title: string, lessonId: number) => {
     if (data?.course?.id) {
       api(`/api/student/learn/${data.course.id}/lessons/${lessonId}/download-notes`, { method: 'POST' }).catch(() => {});
     }
-    window.open(pdfUrl, '_blank');
+    setActivePdfViewer({ title, url: pdfUrl });
   };
 
   const handleSubmitChapterQuiz = async () => {
@@ -204,11 +205,17 @@ export function CourseLearningPage() {
           {activeLesson ? (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
               {activeLesson.lesson_type === 'video' && activeLesson.video_url ? (
-                <div className="bg-slate-950 aspect-video">
+                <div
+                  className="bg-slate-950 aspect-video select-none"
+                  onContextMenu={(e) => e.preventDefault()}
+                >
                   <video
                     key={activeLesson.id}
                     src={activeLesson.video_url}
                     controls
+                    controlsList="nodownload"
+                    disablePictureInPicture
+                    onContextMenu={(e) => e.preventDefault()}
                     className="w-full h-full"
                     poster={data.course.thumbnail_url}
                   />
@@ -254,13 +261,23 @@ export function CourseLearningPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                  <a
-                    href={activeLesson.material_url || `/api/public/materials/${data.course.id}/${activeLesson.id}`}
-                    download
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 text-[#0052CC] text-xs font-bold hover:bg-blue-100 transition"
-                  >
-                    <Download className="w-4 h-4" /> Download Study Material
-                  </a>
+                  {(activeLesson.pdf_url || activeLesson.material_url) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleViewChapterPdf(
+                          activeLesson.pdf_url || activeLesson.material_url,
+                          (activeLesson as any).pdf_title || `${activeLesson.title} — Study Material`,
+                          activeLesson.id
+                        )
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 text-[#0052CC] text-xs font-bold hover:bg-blue-100 transition cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" /> View Study Material
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-400">Protected streaming lesson</span>
+                  )}
 
                   <div className="flex items-center gap-2">
                     <button
@@ -298,7 +315,7 @@ export function CourseLearningPage() {
                       {(activeLesson as any).pdf_title || `${activeLesson.title} — Study Notes`}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {(activeLesson as any).pdf_size || '3.2 MB'} · Official downloadable notes for this chapter
+                      {(activeLesson as any).pdf_size || '3.2 MB'} · View-only protected study notes
                     </p>
                   </div>
                 </div>
@@ -307,23 +324,16 @@ export function CourseLearningPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      handleDownloadChapterPdf(
+                      handleViewChapterPdf(
                         (activeLesson as any).pdf_url || (activeLesson as any).material_url,
+                        (activeLesson as any).pdf_title || `${activeLesson.title} — Study Notes`,
                         activeLesson.id
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
                   >
-                    <Download className="w-4 h-4" /> Download Chapter Notes
+                    <Eye className="w-4 h-4" /> Read Study Notes
                   </button>
-                  <a
-                    href={(activeLesson as any).pdf_url || (activeLesson as any).material_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-500" /> View Online
-                  </a>
                 </div>
               </div>
             </div>
@@ -810,6 +820,42 @@ export function CourseLearningPage() {
                   Locked (Complete 100%)
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Protected View-Only Chapter PDF Reader Modal */}
+      {activePdfViewer && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="bg-white rounded-3xl max-w-5xl w-full h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+            <div className="bg-gradient-to-r from-[#002B7A] to-[#0052CC] text-white px-6 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileText className="w-5 h-5 text-amber-300 shrink-0" />
+                <h3 className="font-display font-bold text-sm sm:text-base truncate">
+                  {activePdfViewer.title}
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-blue-100 shrink-0">
+                  View Only
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePdfViewer(null)}
+                className="p-1.5 rounded-xl hover:bg-white/20 text-white cursor-pointer transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 bg-slate-900 relative" onContextMenu={(e) => e.preventDefault()}>
+              <iframe
+                src={`${activePdfViewer.url}${activePdfViewer.url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0`}
+                title={activePdfViewer.title}
+                className="w-full h-full border-0"
+              />
             </div>
           </div>
         </div>
