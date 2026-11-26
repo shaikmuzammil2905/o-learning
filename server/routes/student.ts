@@ -643,17 +643,33 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     return;
   }
 
-  const orderRef = `ORD-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
-  const resInsert = (await dbRun(`
-      INSERT INTO payments (order_ref, student_id, item_type, item_id, item_title, amount, discount_amount, final_amount, method, status, gateway_txn_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '')
-     RETURNING id`, [orderRef, sid, item_type, Number(item_id), itemTitle, amount, discountAmount, finalAmount, method]));
+  // Reuse an existing pending order for the same student + item + amount to avoid stray Pending rows
+  const existingPending = (await dbGet(
+    "SELECT id, order_ref, final_amount FROM payments WHERE student_id = ? AND item_type = ? AND item_id = ? AND status = 'pending' AND final_amount = ? ORDER BY id DESC LIMIT 1",
+    [sid, item_type, Number(item_id), finalAmount]
+  )) as { id: number; order_ref: string; final_amount: number } | undefined;
 
-  const payment = (await dbGet('SELECT * FROM payments WHERE id = ?', [Number(resInsert.lastInsertRowid)])) as {
-    id: number;
-    order_ref: string;
-    final_amount: number;
-  };
+  let payment: { id: number; order_ref: string; final_amount: number };
+  if (existingPending) {
+    await dbRun(
+      'UPDATE payments SET item_title = ?, amount = ?, discount_amount = ?, method = ? WHERE id = ?',
+      [itemTitle, amount, discountAmount, method, existingPending.id]
+    );
+    payment = existingPending;
+  } else {
+    const orderRef = `ORD-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
+    const resInsert = (await dbRun(`
+        INSERT INTO payments (order_ref, student_id, item_type, item_id, item_title, amount, discount_amount, final_amount, method, status, gateway_txn_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '')
+       RETURNING id`, [orderRef, sid, item_type, Number(item_id), itemTitle, amount, discountAmount, finalAmount, method]));
+
+    payment = (await dbGet('SELECT * FROM payments WHERE id = ?', [Number(resInsert.lastInsertRowid)])) as {
+      id: number;
+      order_ref: string;
+      final_amount: number;
+    };
+  }
+  const orderRef = payment.order_ref;
   const verificationToken = crypto
     .createHmac('sha256', process.env.JWT_SECRET || 'o-learning-dev-secret')
     .update(`${payment.id}:${payment.order_ref}:${sid}:${payment.final_amount}`)
@@ -818,6 +834,11 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
 
   const txnId = razorpay_payment_id || `${payment.method.toUpperCase()}-OLR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   (await dbRun("UPDATE payments SET status = 'successful', gateway_txn_id = ? WHERE id = ?", [txnId, payment.id]));
+  // Clean up any leftover pending attempts for this same student + item
+  await dbRun(
+    "DELETE FROM payments WHERE student_id = ? AND item_type = ? AND item_id = ? AND status = 'pending' AND id != ?",
+    [sid, payment.item_type, payment.item_id, payment.id]
+  );
 
   if (payment.item_type === 'course') {
     const existing = (await dbGet('SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?', [sid, payment.item_id]));

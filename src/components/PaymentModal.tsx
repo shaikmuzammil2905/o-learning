@@ -94,6 +94,8 @@ export function PaymentModal({
 
       const keyId = checkout.razorpay?.key_id || RAZORPAY_KEY_ID;
 
+      let paymentHandled = false;
+
       // 3. Open official Razorpay Checkout Modal
       const rzpOptions = {
         key: keyId,
@@ -122,6 +124,7 @@ export function PaymentModal({
           razorpay_order_id?: string;
           razorpay_signature?: string;
         }) => {
+          paymentHandled = true;
           setProcessing(true);
           try {
             const verified = await api<{
@@ -151,13 +154,49 @@ export function PaymentModal({
           }
         },
         modal: {
-          ondismiss: () => {
+          ondismiss: async () => {
+            if (!paymentHandled) {
+              try {
+                await api(`/api/student/payments/${checkout.payment.id}/verify`, {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    simulate: 'cancel',
+                    verification_token: checkout.verification_token,
+                  }),
+                });
+                broadcastPlatformUpdate('payment');
+              } catch {
+                // Ignore if already updated
+              }
+            }
             setProcessing(false);
           },
         },
       };
 
-      const razorpayInstance = new window.Razorpay(rzpOptions);
+      const razorpayInstance = new window.Razorpay(rzpOptions) as {
+        open: () => void;
+        on?: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
+      };
+      if (typeof razorpayInstance.on === 'function') {
+        razorpayInstance.on('payment.failed', async (resp) => {
+          paymentHandled = true;
+          try {
+            await api(`/api/student/payments/${checkout.payment.id}/verify`, {
+              method: 'POST',
+              body: JSON.stringify({
+                simulate: 'fail',
+                verification_token: checkout.verification_token,
+              }),
+            });
+            broadcastPlatformUpdate('payment');
+          } catch {
+            // Ignore
+          }
+          setError(resp?.error?.description || 'Payment failed. Please try again.');
+          setProcessing(false);
+        });
+      }
       razorpayInstance.open();
     } catch (err) {
       broadcastPlatformUpdate('payment');
