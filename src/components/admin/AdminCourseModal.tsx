@@ -1257,7 +1257,7 @@ export const AdminCourseModal: React.FC<{
                                 <div className="space-y-3 pt-1">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <label className="text-xs font-semibold text-slate-300">
-                                      Video File / Source * (MP4, WebM, S3, or Embed)
+                                      Video Lecture (MP4 / WebM)
                                     </label>
                                     <div className="flex items-center gap-2">
                                       <input
@@ -1276,22 +1276,30 @@ export const AdminCourseModal: React.FC<{
                                       >
                                         <Upload className="h-3.5 w-3.5" />
                                         {isUploadingThis && uploadingMediaFor?.type === 'video'
-                                          ? 'Uploading to S3...'
-                                          : 'Upload MP4 to S3'}
+                                          ? 'Uploading Video...'
+                                          : les.video_url
+                                            ? 'Replace Video'
+                                            : 'Upload MP4 Video'}
                                       </label>
                                     </div>
                                   </div>
 
-                                  <input
-                                    value={les.video_url}
-                                    onChange={(e) => updateLesson(sIdx, lIdx, { video_url: e.target.value })}
-                                    placeholder="Direct S3 URL or YouTube/Vimeo embed link"
-                                    className={inputCls}
-                                  />
-
-                                  {/* Video Player Preview (CodTech Screenshot 5 & 6) */}
-                                  {les.video_url && (
+                                  {/* Video Player Preview */}
+                                  {les.video_url ? (
                                     <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner">
+                                      <button
+                                        type="button"
+                                        title="Delete video"
+                                        onClick={() => {
+                                          if (window.confirm('Delete this video from the chapter?')) {
+                                            updateLesson(sIdx, lIdx, { video_url: '' });
+                                          }
+                                        }}
+                                        className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm transition cursor-pointer"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Delete
+                                      </button>
                                       <video
                                         key={les.video_url}
                                         src={les.video_url}
@@ -1299,6 +1307,10 @@ export const AdminCourseModal: React.FC<{
                                         preload="metadata"
                                         className="w-full h-full object-contain"
                                       />
+                                    </div>
+                                  ) : (
+                                    <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 py-6 text-center text-xs text-slate-400">
+                                      No video uploaded yet. Click &ldquo;Upload MP4 Video&rdquo; above to add one.
                                     </div>
                                   )}
 
@@ -1337,7 +1349,7 @@ export const AdminCourseModal: React.FC<{
                                 <div className="space-y-3 pt-1">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <label className="text-xs font-semibold text-slate-300">
-                                      Chapter PDF Study Material (Upload to S3 or Link)
+                                      Chapter PDF Study Material
                                     </label>
                                     <div className="flex items-center gap-2">
                                       <input
@@ -1356,44 +1368,56 @@ export const AdminCourseModal: React.FC<{
                                       >
                                         <Upload className="h-3.5 w-3.5" />
                                         {isUploadingThis && uploadingMediaFor?.type === 'pdf'
-                                          ? 'Uploading PDF to S3...'
-                                          : 'Upload PDF to S3'}
+                                          ? 'Uploading PDF...'
+                                          : les.pdf_url
+                                            ? 'Replace PDF'
+                                            : 'Upload PDF'}
                                       </label>
                                     </div>
                                   </div>
 
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <input
-                                      value={les.pdf_title}
-                                      onChange={(e) => updateLesson(sIdx, lIdx, { pdf_title: e.target.value })}
-                                      placeholder="Document Title (e.g. Chapter 1 Architecture Handbook)"
-                                      className={inputCls}
-                                    />
-                                    <input
-                                      value={les.pdf_url}
-                                      onChange={(e) => updateLesson(sIdx, lIdx, { pdf_url: e.target.value })}
-                                      placeholder="https://...s3.amazonaws.com/...pdf"
-                                      className={inputCls}
-                                    />
-                                  </div>
+                                  <input
+                                    value={les.pdf_title}
+                                    onChange={(e) => updateLesson(sIdx, lIdx, { pdf_title: e.target.value })}
+                                    placeholder="Document Title (e.g. Chapter 1 Architecture Handbook)"
+                                    className={inputCls}
+                                  />
 
-                                  {les.pdf_url && (
+                                  {les.pdf_url ? (
                                     <div className="flex items-center justify-between rounded-xl bg-slate-900 border border-slate-800 p-3 text-xs">
                                       <div className="flex items-center gap-2.5">
                                         <FileText className="h-4 w-4 text-amber-400" />
                                         <div>
                                           <p className="font-bold text-white">{les.pdf_title || 'Attached Chapter PDF'}</p>
-                                          <p className="text-[11px] text-slate-400">{les.pdf_size || '3.2 MB'} · Ready for enrolled learners</p>
+                                          <p className="text-[11px] text-slate-400">{les.pdf_size || '0.2 MB'} · Ready for enrolled learners</p>
                                         </div>
                                       </div>
-                                      <a
-                                        href={les.pdf_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" /> View PDF
-                                      </a>
+                                      <div className="flex items-center gap-3">
+                                        <a
+                                          href={les.pdf_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
+                                        >
+                                          <ExternalLink className="h-3.5 w-3.5" /> View PDF
+                                        </a>
+                                        <button
+                                          type="button"
+                                          title="Delete PDF"
+                                          onClick={() => {
+                                            if (window.confirm('Delete this PDF from the chapter?')) {
+                                              updateLesson(sIdx, lIdx, { pdf_url: '', pdf_title: '', pdf_size: '' });
+                                            }
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-bold text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 transition cursor-pointer"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 py-5 text-center text-xs text-slate-400">
+                                      No PDF uploaded yet. Click &ldquo;Upload PDF&rdquo; above to attach study notes.
                                     </div>
                                   )}
                                 </div>
