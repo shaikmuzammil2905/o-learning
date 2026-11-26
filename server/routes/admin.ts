@@ -1121,13 +1121,13 @@ router.get('/courses/:id/reports', asyncHandler(async (req, res) => {
   const totalLessons = ((await dbGet('SELECT COUNT(*) as c FROM lessons WHERE course_id = ?', [cid])) as { c: number }).c;
 
   const enrollments = (await dbAll(`
-    SELECT e.id as enrollment_id, e.student_id, e.progress_percent, e.status, e.created_at as enrolled_at,
+    SELECT e.id as enrollment_id, e.student_id, e.progress_percent, e.status, e.enrolled_at,
            e.completed_lessons_json, e.downloaded_notes_json, e.completed_quizzes_json,
            u.full_name, u.email, u.mobile
     FROM enrollments e
     JOIN users u ON u.id = e.student_id
     WHERE e.course_id = ?
-    ORDER BY e.created_at DESC
+    ORDER BY e.enrolled_at DESC
   `, [cid])) as Array<Record<string, any>>;
 
   const learnerReports = await Promise.all(
