@@ -168,6 +168,8 @@ export interface TestItem {
   pass_marks: number;
   negative_marks: number;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+  price?: number;
+  is_purchased_count?: number;
   expiry_date?: string;
   test_type?: 'dedicated_exam' | 'chapter_quiz';
   module_id?: number | null;

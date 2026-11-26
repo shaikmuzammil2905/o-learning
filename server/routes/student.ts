@@ -628,6 +628,24 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     amount = plan.price;
     finalAmount = plan.price;
     discountAmount = 0;
+  } else if (item_type === 'test') {
+    const test = (await dbGet('SELECT id, title, price, is_published FROM tests WHERE id = ? AND is_published = 1', [Number(item_id)])) as { id: number; title: string; price: number; is_published: number } | undefined;
+    if (!test) {
+      res.status(404).json({ error: 'Exam / Test not found.' });
+      return;
+    }
+    const alreadyPaid = await dbGet(
+      "SELECT id FROM payments WHERE student_id = ? AND item_type = 'test' AND item_id = ? AND status = 'successful'",
+      [sid, test.id]
+    );
+    if (alreadyPaid) {
+      res.status(409).json({ error: 'You have already unlocked this exam.' });
+      return;
+    }
+    itemTitle = test.title;
+    amount = Number(test.price || 0);
+    finalAmount = Number(test.price || 0);
+    discountAmount = 0;
   } else {
     res.status(400).json({ error: 'Invalid checkout item type.' });
     return;
@@ -716,7 +734,7 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
     | {
         id: number;
         order_ref: string;
-        item_type: 'course' | 'subscription';
+        item_type: 'course' | 'subscription' | 'test';
         item_id: number;
         item_title: string;
         final_amount: number;
@@ -794,6 +812,16 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
       res.status(409).json({ error: 'Course pricing changed during checkout. Please initiate a fresh checkout.' });
       return;
     }
+  } else if (payment.item_type === 'test') {
+    const liveTest = (await dbGet('SELECT id, is_published, price FROM tests WHERE id = ?', [payment.item_id])) as { id: number; is_published: number; price: number } | undefined;
+    if (!liveTest || liveTest.is_published !== 1) {
+      res.status(409).json({ error: 'Exam is no longer published.' });
+      return;
+    }
+    if (Number(payment.final_amount) !== Number(liveTest.price || 0)) {
+      res.status(409).json({ error: 'Exam pricing changed during checkout. Please initiate a fresh checkout.' });
+      return;
+    }
   }
 
   const txnId = razorpay_payment_id || `${payment.method.toUpperCase()}-OLR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
@@ -865,6 +893,7 @@ router.get('/tests', asyncHandler(async (req, res) => {
              COALESCE(t.max_attempts, 3) as max_attempts,
              (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) as questions_count,
              (SELECT COUNT(*) FROM test_attempts ta WHERE ta.test_id = t.id AND ta.student_id = ?) as user_attempts_count,
+             (SELECT COUNT(*) FROM payments p WHERE p.student_id = ? AND p.item_type = 'test' AND p.item_id = t.id AND p.status = 'successful') as is_purchased_count,
              CASE
                WHEN t.course_id IS NOT NULL THEN
                  (SELECT COUNT(*) FROM enrollments e WHERE e.student_id = ? AND e.course_id = t.course_id)
@@ -873,9 +902,9 @@ router.get('/tests', asyncHandler(async (req, res) => {
              END as is_enrolled_count
       FROM tests t
       LEFT JOIN courses c ON c.id = t.course_id
-      WHERE t.is_published = 1
+      WHERE t.is_published = 1 AND (t.test_type IS NULL OR t.test_type != 'chapter_quiz')
       ORDER BY t.id ASC
-    `, [sid, sid, sid]));
+    `, [sid, sid, sid, sid]));
   const attempts = (await dbAll(`
       SELECT ta.*, t.title as test_title
       FROM test_attempts ta
@@ -904,12 +933,28 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
       LEFT JOIN courses c ON c.id = t.course_id
       WHERE t.id = ? AND t.is_published = 1
     `, [testId])) as
-    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; expiry_date?: string; is_published: number }
+    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; expiry_date?: string; price?: number; is_published: number }
     | undefined;
 
   if (!test) {
     res.status(404).json({ error: 'Test not found or not currently published.' });
     return;
+  }
+
+  // 0. Paid Exam Check
+  if (Number(test.price || 0) > 0 && req.user!.role !== 'admin') {
+    const paid = await dbGet(
+      "SELECT id FROM payments WHERE student_id = ? AND item_type = 'test' AND item_id = ? AND status = 'successful'",
+      [sid, testId]
+    );
+    if (!paid) {
+      res.status(402).json({
+        error: `This exam requires a one-time payment of ₹${test.price} to unlock.`,
+        code: 'PAYMENT_REQUIRED',
+        price: Number(test.price),
+      });
+      return;
+    }
   }
 
   // 1. Time / Expiry Check: If an expiry date is set for this test, check if it has passed

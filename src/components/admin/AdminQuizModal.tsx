@@ -307,12 +307,13 @@ export const AdminQuizModal: React.FC<{
                 />
               </div>
               <div>
-                <label className={labelCls}>Quiz Price (₹, 0 = Free)</label>
+                <label className={labelCls}>Exam / Quiz Price (₹, 0 = Free)</label>
                 <input
                   type="number"
                   min={0}
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                  placeholder="e.g. 0 for Free, 19, 29"
                   className={inputCls}
                 />
               </div>

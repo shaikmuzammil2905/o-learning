@@ -293,7 +293,7 @@ router.get(
              (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) as questions_count
       FROM tests t
       LEFT JOIN courses c ON c.id = t.course_id
-      WHERE t.is_published = 1
+      WHERE t.is_published = 1 AND (t.test_type IS NULL OR t.test_type != 'chapter_quiz')
       ORDER BY t.id ASC
     `);
     res.json(rows);

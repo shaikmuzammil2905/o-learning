@@ -1698,6 +1698,7 @@ router.get('/tests', asyncHandler(async (_req, res) => {
         FROM tests t
         LEFT JOIN courses c ON c.id = t.course_id
         LEFT JOIN categories cat ON cat.id = c.category_id
+        WHERE (t.test_type IS NULL OR t.test_type != 'chapter_quiz')
         ORDER BY t.id DESC
       `))
   );

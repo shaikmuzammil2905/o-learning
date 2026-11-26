@@ -298,7 +298,7 @@ export async function initDatabase(): Promise<void> {
       id SERIAL PRIMARY KEY,
       order_ref TEXT NOT NULL UNIQUE,
       student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      item_type TEXT NOT NULL CHECK (item_type IN ('course', 'subscription')),
+      item_type TEXT NOT NULL CHECK (item_type IN ('course', 'subscription', 'test')),
       item_id INTEGER NOT NULL,
       item_title TEXT NOT NULL,
       amount INTEGER NOT NULL,
@@ -523,6 +523,11 @@ export async function initDatabase(): Promise<void> {
   await safeAddCol('lessons', "pdf_size TEXT NOT NULL DEFAULT ''");
   await safeAddCol('lessons', "duration_text TEXT NOT NULL DEFAULT ''");
   await safeAddCol('lessons', "video_source TEXT NOT NULL DEFAULT 's3'");
+  // Allow 'test' in payments.item_type CHECK constraint
+  try {
+    await dbRun('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_item_type_check');
+    await dbRun("ALTER TABLE payments ADD CONSTRAINT payments_item_type_check CHECK (item_type IN ('course', 'subscription', 'test'))");
+  } catch {}
   await safeAddCol('tests', 'module_id INTEGER REFERENCES modules(id) ON DELETE CASCADE');
   await safeAddCol('tests', 'lesson_id INTEGER REFERENCES lessons(id) ON DELETE CASCADE');
   await safeAddCol('tests', "test_type TEXT NOT NULL DEFAULT 'dedicated_exam'");

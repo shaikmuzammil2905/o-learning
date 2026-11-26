@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 interface PaymentModalProps {
   open: boolean;
   onClose: () => void;
-  itemType: 'course' | 'subscription';
+  itemType: 'course' | 'subscription' | 'test';
   itemId: number;
   itemTitle: string;
   amount: number;
