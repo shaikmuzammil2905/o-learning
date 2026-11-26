@@ -24,6 +24,7 @@ import {
   Save,
   Search,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   Video,
@@ -1264,6 +1265,7 @@ export const AdminCourseModal: React.FC<{
                                         id={`vid-upload-${sIdx}-${lIdx}`}
                                         className="hidden"
                                         accept="video/mp4,video/webm,video/quicktime"
+                                        onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
                                           if (file) handleLessonFileUpload(sIdx, lIdx, file, 'video');
@@ -1281,16 +1283,32 @@ export const AdminCourseModal: React.FC<{
                                     </div>
                                   </div>
 
-                                  <input
-                                    value={les.video_url}
-                                    onChange={(e) => updateLesson(sIdx, lIdx, { video_url: e.target.value })}
-                                    placeholder="Direct S3 URL or YouTube/Vimeo embed link"
-                                    className={inputCls}
-                                  />
+                                  <div className="relative">
+                                    <input
+                                      value={les.video_url}
+                                      onChange={(e) => updateLesson(sIdx, lIdx, { video_url: e.target.value })}
+                                      placeholder="Direct S3 URL or YouTube/Vimeo embed link"
+                                      className={`${inputCls} ${les.video_url ? 'pr-9' : ''}`}
+                                    />
+                                    {les.video_url && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
+                                          const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
+                                          if (fileInput) fileInput.value = '';
+                                        }}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-400 transition cursor-pointer"
+                                        title="Clear video URL"
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </div>
 
                                   {/* Video Player Preview (CodTech Screenshot 5 & 6) */}
                                   {les.video_url && (
-                                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner">
+                                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner group">
                                       <video
                                         key={les.video_url}
                                         src={les.video_url}
@@ -1298,6 +1316,19 @@ export const AdminCourseModal: React.FC<{
                                         preload="metadata"
                                         className="w-full h-full object-contain"
                                       />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateLesson(sIdx, lIdx, { video_url: '', duration_minutes: 0, duration_text: '' });
+                                          const fileInput = document.getElementById(`vid-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
+                                          if (fileInput) fileInput.value = '';
+                                        }}
+                                        className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-rose-600 text-white text-[11px] font-bold backdrop-blur-md transition-colors cursor-pointer border border-white/20 shadow-md"
+                                        title="Remove video to upload a new one"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                        Remove Video
+                                      </button>
                                     </div>
                                   )}
 
@@ -1344,6 +1375,7 @@ export const AdminCourseModal: React.FC<{
                                         id={`pdf-upload-${sIdx}-${lIdx}`}
                                         className="hidden"
                                         accept="application/pdf,.pdf"
+                                        onClick={(e) => { (e.target as HTMLInputElement).value = ''; }}
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
                                           if (file) handleLessonFileUpload(sIdx, lIdx, file, 'pdf');
@@ -1371,7 +1403,7 @@ export const AdminCourseModal: React.FC<{
                                     <input
                                       value={les.pdf_url}
                                       onChange={(e) => updateLesson(sIdx, lIdx, { pdf_url: e.target.value })}
-                                      placeholder="https://...s3.amazonaws.com/...pdf"
+                                      placeholder="Paste Study Material / PDF URL link (or upload to S3)"
                                       className={inputCls}
                                     />
                                   </div>
@@ -1385,14 +1417,28 @@ export const AdminCourseModal: React.FC<{
                                           <p className="text-[11px] text-slate-400">{les.pdf_size || '3.2 MB'} · Ready for enrolled learners</p>
                                         </div>
                                       </div>
-                                      <a
-                                        href={les.pdf_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" /> View PDF
-                                      </a>
+                                      <div className="flex items-center gap-3">
+                                        <a
+                                          href={les.pdf_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300"
+                                        >
+                                          <ExternalLink className="h-3.5 w-3.5" /> View PDF
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            updateLesson(sIdx, lIdx, { pdf_url: '', pdf_title: '', pdf_size: '' });
+                                            const fileInput = document.getElementById(`pdf-upload-${sIdx}-${lIdx}`) as HTMLInputElement;
+                                            if (fileInput) fileInput.value = '';
+                                          }}
+                                          className="inline-flex items-center gap-1 text-xs font-bold text-rose-400 hover:text-rose-300 cursor-pointer transition border-none bg-transparent"
+                                          title="Remove this PDF"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                                        </button>
+                                      </div>
                                     </div>
                                   )}
                                 </div>
