@@ -295,6 +295,9 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                   { to: '/about', label: 'About Us' },
                   { to: '/verify-certificate', label: 'Verify Certificate' },
                   { to: '/contact', label: 'Contact Us' },
+                  { to: '/terms-and-conditions', label: 'Terms & Conditions' },
+                  { to: '/privacy-policy', label: 'Privacy Policy' },
+                  { to: '/refund-policy', label: 'Refund Policy' },
                 ].map((l) => (
                   <li key={l.to}>
                     <Link to={l.to} className="inline-flex items-center gap-1.5 hover:text-[#FF9B3D] transition">
@@ -374,8 +377,21 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-blue-100/80">
+          <div className="mt-10 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-blue-100/80">
             <p>© {new Date().getFullYear()} O-LEARNING PLATFORM. All rights reserved.</p>
+            <div className="flex flex-wrap items-center justify-center gap-4 font-medium">
+              <Link to="/terms-and-conditions" className="hover:text-[#FF9B3D] transition">
+                Terms &amp; Conditions
+              </Link>
+              <span className="text-white/30">•</span>
+              <Link to="/privacy-policy" className="hover:text-[#FF9B3D] transition">
+                Privacy Policy
+              </Link>
+              <span className="text-white/30">•</span>
+              <Link to="/refund-policy" className="hover:text-[#FF9B3D] transition">
+                Refund Policy
+              </Link>
+            </div>
             <p className="text-[#FF9B3D] font-semibold">
               {cms.brand.tagline} · {cms.contact.location}
             </p>

@@ -16,6 +16,9 @@ import { ContactPage } from './pages/public/ContactPage';
 import { VerifyCertPage } from './pages/public/VerifyCertPage';
 import { LoginPage } from './pages/public/LoginPage';
 import { RegisterPage } from './pages/public/RegisterPage';
+import { TermsPage } from './pages/public/TermsPage';
+import { PrivacyPolicyPage } from './pages/public/PrivacyPolicyPage';
+import { RefundPolicyPage } from './pages/public/RefundPolicyPage';
 
 // Student Pages
 import { StudentDashboard } from './pages/student/StudentDashboard';
@@ -131,6 +134,9 @@ export default function App() {
             <Route path="/verify-certificate" element={<VerifyCertPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/terms-and-conditions" element={<TermsPage />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
 
             {/* Student Portal */}
             <Route
