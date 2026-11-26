@@ -1,37 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Award,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock,
-  Download,
   FileQuestion,
   Loader2,
-  Search,
-  User,
+  Mail,
   Users,
   X,
-  XCircle,
 } from 'lucide-react';
-import { api, formatDateTime } from '../../lib/api';
+import { api } from '../../lib/api';
 
-export interface TestAttemptDetail {
-  id: number;
-  test_id: number;
+export interface QuizEnrollmentItem {
+  id: number | string;
   student_id: number;
   student_name: string;
   student_email: string;
-  student_mobile: string;
+  student_mobile?: string;
+  user_joined_at?: string;
+  enrolled_at: string;
+  status: 'Completed' | 'Pending';
   score: number;
   total_marks: number;
-  marks_got: number;
-  marks_lost: number;
-  percentage_gained: number;
+  percentage: number;
   passed: boolean;
-  time_taken_seconds: number;
-  submitted_at: string;
-  answers: Record<string, string>;
+  submitted_at?: string;
 }
 
 export const TestAttemptsModal: React.FC<{
@@ -40,49 +34,55 @@ export const TestAttemptsModal: React.FC<{
   testTitle?: string;
   onClose: () => void;
 }> = ({ open, testId, testTitle, onClose }) => {
-  const [attempts, setAttempts] = useState<TestAttemptDetail[]>([]);
+  const [enrollments, setEnrollments] = useState<QuizEnrollmentItem[]>([]);
+  const [summary, setSummary] = useState({
+    total_enrollments: 0,
+    completed: 0,
+    pending: 0,
+    average_score: 0,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [selectedAttempt, setSelectedAttempt] = useState<TestAttemptDetail | null>(null);
 
   useEffect(() => {
     if (!open || !testId) {
-      setAttempts([]);
-      setSelectedAttempt(null);
+      setEnrollments([]);
       return;
     }
 
     setLoading(true);
     setError('');
-    api<{ test: any; attempts: TestAttemptDetail[] }>(`/api/admin/tests/${testId}/attempts`)
+    api<{
+      test: any;
+      enrollments?: QuizEnrollmentItem[];
+      summary?: {
+        total_enrollments: number;
+        completed: number;
+        pending: number;
+        average_score: number;
+      };
+    }>(`/api/admin/tests/${testId}/attempts`)
       .then((res) => {
-        setAttempts(res.attempts || []);
-        if (res.attempts && res.attempts.length > 0) {
-          setSelectedAttempt(res.attempts[0]);
+        setEnrollments(res.enrollments || []);
+        if (res.summary) {
+          setSummary(res.summary);
         }
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load test submissions.'))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load quiz enrollments.'))
       .finally(() => setLoading(false));
   }, [open, testId]);
 
   if (!open) return null;
 
-  const filteredAttempts = attempts.filter((att) => {
+  const filtered = enrollments.filter((item) => {
     const q = search.trim().toLowerCase();
     return (
       !q ||
-      att.student_name.toLowerCase().includes(q) ||
-      att.student_email.toLowerCase().includes(q)
+      item.student_name.toLowerCase().includes(q) ||
+      item.student_email.toLowerCase().includes(q)
     );
   });
-
-  const passedCount = attempts.filter((a) => a.passed).length;
-  const passRate = attempts.length > 0 ? Math.round((passedCount / attempts.length) * 100) : 0;
-  const avgScore =
-    attempts.length > 0
-      ? Math.round(attempts.reduce((sum, a) => sum + Number(a.percentage_gained || 0), 0) / attempts.length)
-      : 0;
 
   return (
     <div
@@ -97,12 +97,12 @@ export const TestAttemptsModal: React.FC<{
         <div className="border-b border-slate-800 bg-slate-900/90 px-6 py-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[11px] font-bold uppercase tracking-wider">
-                Test Submissions &amp; Reports
+              <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[11px] font-bold uppercase tracking-wider">
+                Quiz Enrollments &amp; Results
               </span>
               <h2 className="font-display text-xl font-bold text-white mt-1.5 flex items-center gap-2">
                 <FileQuestion className="h-5 w-5 text-[#FF7A00]" />
-                {testTitle || 'Test Submissions'}
+                {testTitle || 'Quiz Enrollments'}
               </h2>
             </div>
             <button
@@ -114,18 +114,35 @@ export const TestAttemptsModal: React.FC<{
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 mt-4 text-xs">
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
-              <p className="text-[10px] text-slate-400 uppercase font-semibold">Total Submissions</p>
-              <p className="font-display font-extrabold text-lg text-white mt-0.5">{attempts.length}</p>
+          {/* 4 KPI Summary Cards (CodTech Reference Style) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-semibold">Total Enrollments</p>
+                <p className="font-display font-extrabold text-xl text-white mt-0.5">{summary.total_enrollments}</p>
+              </div>
+              <Users className="h-6 w-6 text-[#FF7A00]/80" />
             </div>
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
-              <p className="text-[10px] text-slate-400 uppercase font-semibold">Average Score</p>
-              <p className="font-display font-extrabold text-lg text-blue-400 mt-0.5">{avgScore}%</p>
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-semibold">Completed</p>
+                <p className="font-display font-extrabold text-xl text-emerald-400 mt-0.5">{summary.completed}</p>
+              </div>
+              <CheckCircle2 className="h-6 w-6 text-emerald-400/80" />
             </div>
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
-              <p className="text-[10px] text-slate-400 uppercase font-semibold">Pass Rate</p>
-              <p className="font-display font-extrabold text-lg text-emerald-400 mt-0.5">{passRate}%</p>
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-semibold">Pending</p>
+                <p className="font-display font-extrabold text-xl text-amber-400 mt-0.5">{summary.pending}</p>
+              </div>
+              <Clock className="h-6 w-6 text-amber-400/80" />
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-semibold">Average Score</p>
+                <p className="font-display font-extrabold text-xl text-blue-400 mt-0.5">{summary.average_score}%</p>
+              </div>
+              <Award className="h-6 w-6 text-blue-400/80" />
             </div>
           </div>
         </div>
@@ -135,17 +152,17 @@ export const TestAttemptsModal: React.FC<{
           {loading ? (
             <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400 text-sm">
               <Loader2 className="h-8 w-8 animate-spin text-[#FF7A00]" />
-              <span>Loading student submissions...</span>
+              <span>Loading quiz enrollments &amp; scores...</span>
             </div>
           ) : error ? (
             <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
-          ) : attempts.length === 0 ? (
+          ) : enrollments.length === 0 ? (
             <div className="py-16 text-center space-y-2 text-slate-500 text-xs">
               <Users className="h-8 w-8 mx-auto text-slate-600" />
-              <p>No student submissions recorded for this test yet.</p>
+              <p>No students have enrolled in or attended this quiz yet.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -153,54 +170,57 @@ export const TestAttemptsModal: React.FC<{
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by student name or email..."
-                className="w-full rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FF7A00]"
+                className="w-full rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FF7A00]"
               />
 
               <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase font-semibold">
                     <tr>
-                      <th className="p-3.5">Student</th>
-                      <th className="p-3.5">Submitted On</th>
-                      <th className="p-3.5 text-center">Marks Got</th>
-                      <th className="p-3.5 text-center">Marks Lost</th>
-                      <th className="p-3.5 text-center">% Gained</th>
-                      <th className="p-3.5 text-center">Time Taken</th>
-                      <th className="p-3.5 text-right">Status</th>
+                      <th className="p-3.5">User</th>
+                      <th className="p-3.5">Email</th>
+                      <th className="p-3.5">Enrolled / Attended At</th>
+                      <th className="p-3.5 text-center">Status</th>
+                      <th className="p-3.5 text-center">Score</th>
+                      <th className="p-3.5 text-right">Percentage</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70">
-                    {filteredAttempts.map((att) => (
-                      <tr key={att.id} className="hover:bg-slate-800/40">
+                    {filtered.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-800/40 transition">
                         <td className="p-3.5">
-                          <p className="font-bold text-white">{att.student_name}</p>
-                          <p className="text-[11px] text-slate-400">{att.student_email}</p>
+                          <p className="font-bold text-white">{item.student_name}</p>
+                          {item.user_joined_at && (
+                            <p className="text-[10px] text-slate-400">
+                              Joined: {new Date(item.user_joined_at).toLocaleDateString('en-GB')}
+                            </p>
+                          )}
                         </td>
                         <td className="p-3.5 text-slate-300">
-                          {new Date(att.submitted_at).toLocaleString()}
-                        </td>
-                        <td className="p-3.5 text-center font-bold text-emerald-400">
-                          {att.marks_got} / {att.total_marks}
-                        </td>
-                        <td className="p-3.5 text-center font-bold text-rose-400">
-                          -{att.marks_lost}
-                        </td>
-                        <td className="p-3.5 text-center font-mono font-bold text-slate-200">
-                          {att.percentage_gained}%
-                        </td>
-                        <td className="p-3.5 text-center text-slate-300 font-mono">
-                          {Math.floor(att.time_taken_seconds / 60)}m {att.time_taken_seconds % 60}s
-                        </td>
-                        <td className="p-3.5 text-right">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              att.passed
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                            }`}
-                          >
-                            {att.passed ? 'PASSED' : 'FAILED'}
+                          <span className="inline-flex items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5 text-slate-500" />
+                            {item.student_email}
                           </span>
+                        </td>
+                        <td className="p-3.5 text-slate-300 font-mono text-[11px]">
+                          {new Date(item.enrolled_at).toLocaleString('en-GB')}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          {item.status === 'Completed' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                              <CheckCircle2 className="h-3 w-3" /> Completed
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                              <Clock className="h-3 w-3" /> Pending
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3.5 text-center font-bold text-white">
+                          {item.status === 'Completed' ? `${Number(item.score).toFixed(1)} / ${Number(item.total_marks).toFixed(1)}` : '—'}
+                        </td>
+                        <td className="p-3.5 text-right font-extrabold text-emerald-400 font-mono">
+                          {item.status === 'Completed' ? `${Number(item.percentage).toFixed(2)}%` : '—'}
                         </td>
                       </tr>
                     ))}

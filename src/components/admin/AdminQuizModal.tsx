@@ -20,6 +20,7 @@ export interface QuizRow {
   is_published: number;
   questions_count?: number;
   attempts_count?: number;
+  enrollments_count?: number;
 }
 
 interface QuestionRow {
@@ -250,13 +251,13 @@ export const AdminQuizModal: React.FC<{
                 />
               </div>
               <div>
-                <label className={labelCls}>Assigned Course</label>
+                <label className={labelCls}>Topic / Category Label (Optional)</label>
                 <select
                   value={form.course_id}
                   onChange={(e) => setForm({ ...form, course_id: e.target.value })}
                   className={inputCls}
                 >
-                  <option value="">General Assessment</option>
+                  <option value="">General Assessment / Standalone Exam</option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}

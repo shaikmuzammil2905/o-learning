@@ -1257,29 +1257,92 @@ router.get('/tests/:testId/attempts', asyncHandler(async (req, res) => {
   }
 
   const attempts = (await dbAll(`
-    SELECT ta.*, u.full_name as student_name, u.email as student_email, u.mobile as student_mobile
+    SELECT ta.*, u.full_name as student_name, u.email as student_email, u.mobile as student_mobile,
+           u.created_at as user_joined_at
     FROM test_attempts ta
     JOIN users u ON u.id = ta.student_id
     WHERE ta.test_id = ?
     ORDER BY ta.submitted_at DESC
   `, [tid])) as Array<Record<string, any>>;
 
+  const paidEnrollments = (await dbAll(`
+    SELECT p.student_id, p.created_at as enrolled_at,
+           u.full_name as student_name, u.email as student_email, u.mobile as student_mobile,
+           u.created_at as user_joined_at
+    FROM payments p
+    JOIN users u ON u.id = p.student_id
+    WHERE p.item_type = 'test' AND p.item_id = ? AND p.status = 'successful'
+    ORDER BY p.created_at DESC
+  `, [tid])) as Array<Record<string, any>>;
+
+  const formattedAttempts: Array<Record<string, any>> = attempts.map((a) => ({
+    ...a,
+    answers: (() => {
+      try {
+        return JSON.parse(a.answers_json || '{}');
+      } catch {
+        return {};
+      }
+    })(),
+    marks_got: a.score,
+    marks_lost: Math.max(0, a.total_marks - a.score),
+    percentage_gained: Math.round(a.percentage),
+    passed: a.score >= test.pass_marks,
+  }));
+
+  // Build unified Quiz Enrollments list (Completed attempts + Pending paid enrollments)
+  const attemptedStudentIds = new Set(formattedAttempts.map((a) => Number(a.student_id)));
+  const pendingRows = paidEnrollments
+    .filter((p) => !attemptedStudentIds.has(Number(p.student_id)))
+    .map((p) => ({
+      id: `pending-${p.student_id}`,
+      student_id: p.student_id,
+      student_name: p.student_name,
+      student_email: p.student_email,
+      student_mobile: p.student_mobile,
+      user_joined_at: p.user_joined_at,
+      enrolled_at: p.enrolled_at,
+      status: 'Pending' as const,
+      score: 0,
+      total_marks: test.total_marks,
+      percentage: 0,
+      passed: false,
+    }));
+
+  const completedRows = formattedAttempts.map((a) => {
+    const paidRec = paidEnrollments.find((p) => Number(p.student_id) === Number(a.student_id));
+    return {
+      id: a.id,
+      student_id: a.student_id,
+      student_name: a.student_name,
+      student_email: a.student_email,
+      student_mobile: a.student_mobile,
+      user_joined_at: a.user_joined_at,
+      enrolled_at: paidRec?.enrolled_at || a.submitted_at,
+      status: 'Completed' as const,
+      score: a.score,
+      total_marks: a.total_marks,
+      percentage: Number(a.percentage || 0),
+      passed: a.passed,
+      submitted_at: a.submitted_at,
+    };
+  });
+
+  const enrollments = [...completedRows, ...pendingRows];
+  const avgScore = completedRows.length > 0
+    ? Number((completedRows.reduce((sum, r) => sum + Number(r.percentage || 0), 0) / completedRows.length).toFixed(1))
+    : 0;
+
   res.json({
     test,
-    attempts: attempts.map((a) => ({
-      ...a,
-      answers: (() => {
-        try {
-          return JSON.parse(a.answers_json || '{}');
-        } catch {
-          return {};
-        }
-      })(),
-      marks_got: a.score,
-      marks_lost: Math.max(0, a.total_marks - a.score),
-      percentage_gained: Math.round(a.percentage),
-      passed: a.score >= test.pass_marks,
-    })),
+    attempts: formattedAttempts,
+    enrollments,
+    summary: {
+      total_enrollments: enrollments.length,
+      completed: completedRows.length,
+      pending: pendingRows.length,
+      average_score: avgScore,
+    },
   });
 }));
 
@@ -1743,7 +1806,12 @@ router.get('/tests', asyncHandler(async (_req, res) => {
     (await dbAll(`
         SELECT t.*, c.title as course_title, cat.name as category_name,
                (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) as questions_count,
-               (SELECT COUNT(*) FROM test_attempts ta WHERE ta.test_id = t.id) as attempts_count
+               (SELECT COUNT(*) FROM test_attempts ta WHERE ta.test_id = t.id) as attempts_count,
+               (SELECT COUNT(DISTINCT student_id) FROM (
+                  SELECT student_id FROM test_attempts WHERE test_id = t.id
+                  UNION
+                  SELECT student_id FROM payments WHERE item_type = 'test' AND item_id = t.id AND status = 'successful'
+               ) sub) as enrollments_count
         FROM tests t
         LEFT JOIN courses c ON c.id = t.course_id
         LEFT JOIN categories cat ON cat.id = c.category_id

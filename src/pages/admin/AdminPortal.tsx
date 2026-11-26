@@ -262,6 +262,7 @@ export function AdminPortal({ section }: { section: AdminSection }) {
   const [courseReviewsModalOpen, setCourseReviewsModalOpen] = useState(false);
   const [selectedCourseForReviews, setSelectedCourseForReviews] = useState<{ id: number; title: string } | null>(null);
 
+  const [quizSearch, setQuizSearch] = useState('');
   const [quizModalOpen, setQuizModalOpen] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<QuizRow | null>(null);
   const [testAttemptsModalOpen, setTestAttemptsModalOpen] = useState(false);
@@ -2009,8 +2010,13 @@ export function AdminPortal({ section }: { section: AdminSection }) {
           {/* 3. QUIZZES MANAGEMENT */}
           {normalizedSection === 'quizzes' && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-slate-400">Create mock tests, manage prices/certificates, and build MCQ banks.</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">Quizzes &amp; Standalone Exams</h2>
+                  <p className="text-xs text-slate-400">
+                    Manage standalone quizzes, set exam prices (₹19, ₹21, Free), update questions, and view enrollments.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -2023,93 +2029,133 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                 </button>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                {quizzes.map((q) => (
-                  <div key={q.id} className={`${cardCls} p-5 flex flex-col justify-between gap-4`}>
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-300">
-                            {q.course_title || 'General Quiz'}
-                          </span>
-                          <h3 className="mt-2 font-display text-base font-bold text-white">{q.title}</h3>
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            q.is_published ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-700 text-slate-300'
-                          }`}
-                        >
-                          {q.is_published ? 'Published' : 'Draft'}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-xs text-slate-400 line-clamp-2">{q.description}</p>
-                      <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-300">
-                        <span className="rounded-lg bg-slate-800/80 px-2.5 py-1">{q.questions_count || 0} Questions</span>
-                        <span className="rounded-lg bg-slate-800/80 px-2.5 py-1">{q.duration_minutes} mins</span>
-                        <span className="rounded-lg bg-slate-800/80 px-2.5 py-1">{q.total_marks} marks</span>
-                        <span className="rounded-lg bg-slate-800/80 px-2.5 py-1">
-                          {q.price && q.price > 0 ? `₹${q.price}` : 'Free'}
-                        </span>
-                        {q.certificate_enabled === 1 && (
-                          <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-amber-300">Certificate</span>
-                        )}
-                      </div>
-                    </div>
+              <div className="relative">
+                <Search className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={quizSearch}
+                  onChange={(e) => setQuizSearch(e.target.value)}
+                  placeholder="Search quizzes..."
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900/90 pl-10 pr-4 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#FF7A00] focus:outline-none"
+                />
+              </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedTestForReport({ id: Number(q.id), title: String(q.title) });
-                          setTestAttemptsModalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 font-bold text-[11px] cursor-pointer transition border border-purple-500/30"
-                        title="View All Student Submissions & Marks"
-                      >
-                        <BarChart2 className="h-3 w-3" />
-                        {q.attempts_count || 0} Submissions / Reports
-                      </button>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await api(`/api/admin/tests/${q.id}`, {
-                              method: 'PUT',
-                              body: JSON.stringify({ is_published: q.is_published ? 0 : 1 }),
-                            });
-                            notify(q.is_published ? 'Quiz unpublished.' : 'Quiz published.');
-                            loadData();
-                          }}
-                          className={btnGhost}
-                        >
-                          {q.is_published ? 'Unpublish' : 'Publish'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingQuiz(q);
-                            setQuizModalOpen(true);
-                          }}
-                          className={btnBlue}
-                        >
-                          <Edit3 className="h-3.5 w-3.5" /> Edit / Questions
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!window.confirm('Delete this quiz and its questions?')) return;
-                            await api(`/api/admin/tests/${q.id}`, { method: 'DELETE' });
-                            notify('Quiz deleted.');
-                            loadData();
-                          }}
-                          className="rounded-xl bg-rose-500/15 p-2 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className={`${cardCls} overflow-hidden`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-800 bg-slate-950/70 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <tr>
+                        <th className="py-3.5 px-4">Title</th>
+                        <th className="py-3.5 px-4">Price</th>
+                        <th className="py-3.5 px-4 text-center">Enrollments</th>
+                        <th className="py-3.5 px-4">Expiry Date</th>
+                        <th className="py-3.5 px-4 text-center">Certificate</th>
+                        <th className="py-3.5 px-4 text-center">Status</th>
+                        <th className="py-3.5 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {quizzes
+                        .filter((q) => {
+                          const s = quizSearch.trim().toLowerCase();
+                          return (
+                            !s ||
+                            q.title.toLowerCase().includes(s) ||
+                            (q.description || '').toLowerCase().includes(s)
+                          );
+                        })
+                        .map((q) => (
+                          <tr key={q.id} className="hover:bg-slate-800/35 transition">
+                            <td className="py-3.5 px-4 max-w-xs">
+                              <p className="font-bold text-white truncate">{q.title}</p>
+                              <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                {q.description || `${q.questions_count || 0} Questions · ${q.duration_minutes} mins`}
+                              </p>
+                            </td>
+                            <td className="py-3.5 px-4 font-bold text-slate-200 whitespace-nowrap">
+                              {q.price && Number(q.price) > 0 ? `₹${q.price}` : 'Free'}
+                            </td>
+                            <td className="py-3.5 px-4 text-center font-bold text-blue-300">
+                              {q.enrollments_count ?? q.attempts_count ?? 0}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">
+                              {q.expiry_date && String(q.expiry_date).trim() ? q.expiry_date : 'No expiry'}
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <span
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                  q.certificate_enabled === 1
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'bg-slate-700/70 text-slate-400'
+                                }`}
+                              >
+                                {q.certificate_enabled === 1 ? 'Yes' : 'No'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await api(`/api/admin/tests/${q.id}`, {
+                                    method: 'PUT',
+                                    body: JSON.stringify({ is_published: q.is_published ? 0 : 1 }),
+                                  });
+                                  notify(q.is_published ? 'Quiz unpublished.' : 'Quiz published.');
+                                  loadData();
+                                }}
+                                title="Click to toggle publish status"
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold cursor-pointer transition ${
+                                  q.is_published
+                                    ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                                }`}
+                              >
+                                {q.is_published ? 'Published' : 'Draft'}
+                              </button>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  title="View Enrollments & Scores"
+                                  onClick={() => {
+                                    setSelectedTestForReport({ id: Number(q.id), title: String(q.title) });
+                                    setTestAttemptsModalOpen(true);
+                                  }}
+                                  className="rounded-lg bg-blue-500/15 p-1.5 text-blue-300 hover:bg-blue-500/25 cursor-pointer"
+                                >
+                                  <Users className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Edit Quiz & Questions"
+                                  onClick={() => {
+                                    setEditingQuiz(q);
+                                    setQuizModalOpen(true);
+                                  }}
+                                  className="rounded-lg bg-amber-500/15 p-1.5 text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Delete Quiz"
+                                  onClick={async () => {
+                                    if (!window.confirm('Delete this quiz and its questions?')) return;
+                                    await api(`/api/admin/tests/${q.id}`, { method: 'DELETE' });
+                                    notify('Quiz deleted.');
+                                    loadData();
+                                  }}
+                                  className="rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}

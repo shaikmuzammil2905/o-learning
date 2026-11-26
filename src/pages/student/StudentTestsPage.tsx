@@ -182,7 +182,6 @@ export function StudentTestsPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {tests.map((t) => {
-                const isEnrolled = Number(t.is_enrolled_count ?? 1) > 0;
                 const price = Number(t.price || 0);
                 const isPaidTest = price > 0;
                 const isPurchased = !isPaidTest || Number(t.is_purchased_count || 0) > 0;
@@ -201,18 +200,18 @@ export function StudentTestsPage() {
                         {t.course_title || 'General Mock Test'}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {isPaidTest && (
+                        {isPaidTest ? (
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isPurchased ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
                             {isPurchased ? 'Unlocked ✓' : `₹${price}`}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            Free
                           </span>
                         )}
                         {isExpired ? (
                           <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold">
                             Expired
-                          </span>
-                        ) : !isEnrolled ? (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold flex items-center gap-1">
-                            <Lock className="w-3 h-3" /> Locked
                           </span>
                         ) : !isPurchased ? (
                           <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold flex items-center gap-1">
@@ -250,13 +249,6 @@ export function StudentTestsPage() {
                       >
                         <Clock className="w-3.5 h-3.5 text-rose-500" /> Exam Expired (Deadline passed)
                       </button>
-                    ) : !isEnrolled ? (
-                      <Link
-                        to={t.course_slug ? `/courses/${t.course_slug}` : '/courses'}
-                        className="mt-4 w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
-                      >
-                        <Lock className="w-3.5 h-3.5" /> Enroll in Course to Unlock
-                      </Link>
                     ) : !isPurchased ? (
                       <button
                         type="button"
@@ -293,45 +285,6 @@ export function StudentTestsPage() {
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {/* Past Results Table */}
-          {attempts.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="p-5 border-b border-slate-200">
-                <h2 className="font-display font-bold text-lg text-[#002B7A]">My Recent Test Results</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
-                    <tr>
-                      <th className="px-5 py-3">Test</th>
-                      <th className="px-5 py-3">Score</th>
-                      <th className="px-5 py-3">Accuracy</th>
-                      <th className="px-5 py-3">Rank</th>
-                      <th className="px-5 py-3">Submitted</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {attempts.map((a) => (
-                      <tr key={a.id}>
-                        <td className="px-5 py-3.5 font-bold text-slate-900">{a.test_title}</td>
-                        <td className="px-5 py-3.5 font-bold text-[#0052CC]">
-                          {a.score} / {a.total_marks}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs">
-                            {a.percentage}%
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 font-bold text-[#FF7A00]">#{a.rank}</td>
-                        <td className="px-5 py-3.5 text-slate-500 text-xs">{formatDateTime(a.submitted_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </div>
           )}
         </div>

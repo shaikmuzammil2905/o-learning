@@ -909,7 +909,7 @@ router.get('/tests', asyncHandler(async (req, res) => {
       SELECT ta.*, t.title as test_title
       FROM test_attempts ta
       JOIN tests t ON t.id = ta.test_id
-      WHERE ta.student_id = ?
+      WHERE ta.student_id = ? AND (t.test_type IS NULL OR t.test_type != 'chapter_quiz')
       ORDER BY ta.submitted_at DESC
     `, [sid]));
   res.json({ tests, attempts });
@@ -933,7 +933,7 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
       LEFT JOIN courses c ON c.id = t.course_id
       WHERE t.id = ? AND t.is_published = 1
     `, [testId])) as
-    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; expiry_date?: string; price?: number; is_published: number }
+    | { id: number; title: string; course_id: number | null; course_title?: string; course_slug?: string; max_attempts?: number; expiry_date?: string; price?: number; test_type?: string; is_published: number }
     | undefined;
 
   if (!test) {
@@ -969,8 +969,8 @@ router.get('/tests/:testId/start', asyncHandler(async (req, res) => {
     }
   }
 
-  // 2. Dynamic Course Enrollment Check: Ensure the student is enrolled in THIS particular course
-  if (test.course_id) {
+  // Standalone tests/exams are independent from course enrollments (only chapter_quiz requires course enrollment)
+  if (test.test_type === 'chapter_quiz' && test.course_id) {
     const enrollment = await dbGet<{ id: number }>(
       'SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?',
       [sid, test.course_id]
