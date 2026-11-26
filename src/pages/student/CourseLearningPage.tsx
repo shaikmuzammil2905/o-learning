@@ -64,18 +64,30 @@ export function CourseLearningPage() {
   const [quizResult, setQuizResult] = useState<any>(null);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [retakingQuiz, setRetakingQuiz] = useState(false);
+  const [watchPercent, setWatchPercent] = useState(0);
+  const [skipWarning, setSkipWarning] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const watchedSecondsRef = useRef<Set<number>>(new Set());
+  const autoCompletedRef = useRef<boolean>(false);
 
-  // Reset quiz states when active lesson changes
+  // Reset quiz & watch tracking states when active lesson changes
   useEffect(() => {
     setQuizAnswers({});
     setQuizResult(null);
     setRetakingQuiz(false);
+    setWatchPercent(0);
+    setSkipWarning('');
+    watchedSecondsRef.current.clear();
+    autoCompletedRef.current = false;
   }, [activeLesson?.id]);
 
   const handleViewChapterPdf = async (pdfUrl: string, title: string, lessonId: number) => {
     if (data?.course?.id) {
       api(`/api/student/learn/${data.course.id}/lessons/${lessonId}/download-notes`, { method: 'POST' }).catch(() => {});
+      // Auto-complete material-only lessons when opened
+      if (activeLesson && activeLesson.id === lessonId && activeLesson.lesson_type === 'material' && !completedSet.has(lessonId)) {
+        markLessonAutoComplete(lessonId);
+      }
     }
     setActivePdfViewer({ title, url: pdfUrl });
   };
@@ -142,8 +154,8 @@ export function CourseLearningPage() {
   const completedSet = new Set(data.enrollment?.completed_lessons || []);
   const isCompleted = activeLesson ? completedSet.has(activeLesson.id) : false;
 
-  const toggleLessonComplete = async () => {
-    if (!activeLesson) return;
+  const markLessonAutoComplete = async (lessonId: number) => {
+    if (!data?.course?.id) return;
     setSaving(true);
     try {
       const res = await api<{
@@ -151,9 +163,9 @@ export function CourseLearningPage() {
         progress_percent: number;
         status: string;
         certificate: Certificate | null;
-      }>(`/api/student/learn/${data.course.id}/lessons/${activeLesson.id}/complete`, {
+      }>(`/api/student/learn/${data.course.id}/lessons/${lessonId}/complete`, {
         method: 'POST',
-        body: JSON.stringify({ completed: !isCompleted }),
+        body: JSON.stringify({ completed: true }),
       });
       setData((prev) =>
         prev
@@ -169,6 +181,7 @@ export function CourseLearningPage() {
             }
           : prev
       );
+      setSkipWarning('');
     } finally {
       setSaving(false);
     }
@@ -210,12 +223,41 @@ export function CourseLearningPage() {
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   <video
+                    ref={videoRef}
                     key={activeLesson.id}
                     src={activeLesson.video_url}
                     controls
                     controlsList="nodownload"
                     disablePictureInPicture
                     onContextMenu={(e) => e.preventDefault()}
+                    onTimeUpdate={(e) => {
+                      const vid = e.currentTarget;
+                      if (!vid.duration || vid.seeking || isCompleted) return;
+                      const sec = Math.floor(vid.currentTime);
+                      watchedSecondsRef.current.add(sec);
+                      const totalSecs = Math.max(1, Math.floor(vid.duration));
+                      const pct = Math.min(100, Math.round((watchedSecondsRef.current.size / totalSecs) * 100));
+                      setWatchPercent(pct);
+                      if (pct >= 90 && !autoCompletedRef.current) {
+                        autoCompletedRef.current = true;
+                        markLessonAutoComplete(activeLesson.id);
+                      }
+                    }}
+                    onEnded={(e) => {
+                      const vid = e.currentTarget;
+                      if (!vid.duration || isCompleted) return;
+                      const totalSecs = Math.max(1, Math.floor(vid.duration));
+                      const ratio = watchedSecondsRef.current.size / totalSecs;
+                      if (ratio >= 0.85 && !autoCompletedRef.current) {
+                        autoCompletedRef.current = true;
+                        setWatchPercent(100);
+                        markLessonAutoComplete(activeLesson.id);
+                      } else if (ratio < 0.85) {
+                        setSkipWarning(
+                          `Only ${Math.round(ratio * 100)}% of the video was watched. Please watch at least 85% without skipping to mark this lesson complete.`
+                        );
+                      }
+                    }}
                     className="w-full h-full"
                     poster={data.course.thumbnail_url}
                   />
@@ -241,20 +283,35 @@ export function CourseLearningPage() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={toggleLessonComplete}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      isCompleted
-                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                        : 'bg-[#FF7A00] hover:bg-[#E66D00] text-white shadow-sm'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {isCompleted ? 'Completed' : 'Mark as Complete'}
-                  </button>
+                  {isCompleted ? (
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                      <CheckCircle2 className="w-4 h-4" /> Completed (Verified)
+                    </span>
+                  ) : activeLesson.lesson_type === 'video' && activeLesson.video_url ? (
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 text-[#0052CC] border border-blue-200 text-xs font-bold">
+                        <PlayCircle className="w-4 h-4" />
+                        {saving ? 'Updating progress…' : `Watched ${watchPercent}% · Auto-completes at 90%`}
+                      </span>
+                      <div className="w-44 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#FF7A00] transition-all duration-300"
+                          style={{ width: `${watchPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold">
+                      <Clock className="w-3.5 h-3.5" /> Auto-completes upon viewing/quiz
+                    </span>
+                  )}
                 </div>
+
+                {skipWarning && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                    ⚠️ {skipWarning}
+                  </div>
+                )}
 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-sm text-slate-700 leading-relaxed">
                   {activeLesson.content_text || 'Follow along with the instructor and review the key concepts below.'}
