@@ -287,9 +287,12 @@ export function ReferralsPage() {
             </div>
             <div>
               <p className="font-display font-extrabold text-2xl text-slate-900">
-                {formatCurrency(data.stats.rewardsEarned)}
+                {formatCurrency(data.availableBalance ?? 0)}
               </p>
-              <p className="text-xs font-semibold text-slate-500">Rewards Earned</p>
+              <p className="text-xs font-semibold text-slate-500">Available Reward</p>
+              <p className="text-[11px] text-slate-400">
+                Total Earned: {formatCurrency(data.stats.rewardsEarned)}
+              </p>
             </div>
           </div>
         </div>
