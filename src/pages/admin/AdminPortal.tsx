@@ -302,6 +302,13 @@ export function AdminPortal({ section }: { section: AdminSection }) {
   const [revenueScaleMode, setRevenueScaleMode] = useState<'target' | 'auto'>('target');
   const [redemptionFilter, setRedemptionFilter] = useState('all');
   const [redemptionModalOpen, setRedemptionModalOpen] = useState(false);
+  const [redemptionConfirm, setRedemptionConfirm] = useState<{
+    id: number;
+    action: 'Paid' | 'Rejected';
+    userName: string;
+    amount: number;
+    upiId?: string;
+  } | null>(null);
   const [redemptionForm, setRedemptionForm] = useState({
     user_id: '',
     amount: 250,
@@ -2916,45 +2923,30 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                                   <>
                                     <button
                                       type="button"
-                                      onClick={async () => {
-                                        if (
-                                          !window.confirm(
-                                            `Confirm marking ₹${Number(red.amount || 0).toLocaleString('en-IN')} for "${String(red.user_name)}" as Redemption Done?\n\nProceed only after sending the payout offline. This will deduct ₹${Number(red.amount || 0).toLocaleString('en-IN')} from their reward balance and notify the student.`
-                                          )
-                                        ) {
-                                          return;
-                                        }
-                                        await api(`/api/admin/redemptions/${red.id}`, {
-                                          method: 'PATCH',
-                                          body: JSON.stringify({
-                                            status: 'Paid',
-                                            notes: 'Settled offline via WhatsApp / UPI',
-                                          }),
-                                        });
-                                        notify('Marked as Redemption Done.');
-                                        loadData();
-                                      }}
+                                      onClick={() =>
+                                        setRedemptionConfirm({
+                                          id: Number(red.id),
+                                          action: 'Paid',
+                                          userName: String(red.user_name),
+                                          amount: Number(red.amount || 0),
+                                          upiId: String(red.account_details || ''),
+                                        })
+                                      }
                                       className={btnPrimary}
                                     >
                                       Mark Redemption Done
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={async () => {
-                                        if (
-                                          !window.confirm(
-                                            `Reject redemption request of ₹${Number(red.amount || 0).toLocaleString('en-IN')} from "${String(red.user_name)}"?`
-                                          )
-                                        ) {
-                                          return;
-                                        }
-                                        await api(`/api/admin/redemptions/${red.id}`, {
-                                          method: 'PATCH',
-                                          body: JSON.stringify({ status: 'Rejected' }),
-                                        });
-                                        notify('Redemption rejected.');
-                                        loadData();
-                                      }}
+                                      onClick={() =>
+                                        setRedemptionConfirm({
+                                          id: Number(red.id),
+                                          action: 'Rejected',
+                                          userName: String(red.user_name),
+                                          amount: Number(red.amount || 0),
+                                          upiId: String(red.account_details || ''),
+                                        })
+                                      }
                                       className="rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/25 cursor-pointer"
                                     >
                                       Reject
@@ -3827,6 +3819,62 @@ export function AdminPortal({ section }: { section: AdminSection }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* REDEMPTION CONFIRMATION MODAL (O-Learning Style) */}
+      {redemptionConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0F172A] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-white">
+                {redemptionConfirm.action === 'Paid' ? 'Confirm Redemption Done' : 'Confirm Reject Request'}
+              </h3>
+              <button type="button" onClick={() => setRedemptionConfirm(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {redemptionConfirm.action === 'Paid'
+                ? `Proceed only after sending ₹${redemptionConfirm.amount.toLocaleString('en-IN')} to "${redemptionConfirm.userName}". This will deduct ₹${redemptionConfirm.amount.toLocaleString('en-IN')} from their reward balance and notify the student.`
+                : `Are you sure you want to reject the ₹${redemptionConfirm.amount.toLocaleString('en-IN')} redemption request from "${redemptionConfirm.userName}"?`}
+            </p>
+            {redemptionConfirm.upiId && (
+              <div className="rounded-xl bg-slate-900 border border-slate-800 px-3.5 py-2.5 text-xs flex justify-between">
+                <span className="text-slate-400">UPI ID</span>
+                <span className="font-mono font-bold text-emerald-300">{redemptionConfirm.upiId}</span>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setRedemptionConfirm(null)} className={btnGhost}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = redemptionConfirm;
+                  setRedemptionConfirm(null);
+                  await api(`/api/admin/redemptions/${target.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(
+                      target.action === 'Paid'
+                        ? { status: 'Paid', notes: 'Settled via UPI' }
+                        : { status: 'Rejected' }
+                    ),
+                  });
+                  notify(target.action === 'Paid' ? 'Marked as Redemption Done.' : 'Redemption rejected.');
+                  loadData();
+                }}
+                className={
+                  redemptionConfirm.action === 'Paid'
+                    ? btnPrimary
+                    : 'rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-bold text-white cursor-pointer'
+                }
+              >
+                {redemptionConfirm.action === 'Paid' ? 'Confirm Redemption Done' : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

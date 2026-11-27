@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Copy,
   Gift,
   Link2,
@@ -9,6 +10,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { DashboardLayout, STUDENT_LINKS } from '../../components/DashboardLayout';
 import { CourseShareModal } from '../../components/CourseShareModal';
@@ -91,6 +93,8 @@ export function ReferralsPage() {
   const [redeemAmount, setRedeemAmount] = useState(0);
   const [upiId, setUpiId] = useState('');
   const [redeeming, setRedeeming] = useState(false);
+  const [redeemModalError, setRedeemModalError] = useState('');
+  const [redeemSuccess, setRedeemSuccess] = useState<{ amount: number; upiId: string } | null>(null);
   const [redeemFeedback, setRedeemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadReferrals = () => {
@@ -322,6 +326,8 @@ export function ReferralsPage() {
                 type="button"
                 onClick={() => {
                   setRedeemFeedback(null);
+                  setRedeemModalError('');
+                  setRedeemSuccess(null);
                   setRedeemAmount(Number(data.availableBalance ?? 0));
                   setRedeemOpen(true);
                 }}
@@ -508,80 +514,142 @@ export function ReferralsPage() {
 
       {redeemOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
-            <h3 className="font-display font-bold text-lg text-[#002B7A]">Redeem Referral Reward</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Enter your UPI ID below to receive your referral payout within 24 to 48 working hours.
-            </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                UPI ID *
-              </label>
-              <input
-                type="text"
-                required
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="e.g. yourname@okicici or 9876543210@ybl"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Amount to Redeem (Max {formatCurrency(data.availableBalance ?? 0)})
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={Number(data.availableBalance ?? 0)}
-                value={redeemAmount}
-                onChange={(e) => setRedeemAmount(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div className="bg-gradient-to-r from-[#00338D] to-[#0052CC] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Gift className="w-5 h-5 text-[#FF7A00]" />
+                <div>
+                  <h3 className="font-display font-bold text-base">Redeem Referral Reward</h3>
+                  <p className="text-[11px] text-blue-100">O-LEARNING PLATFORM · UPI Payout</p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setRedeemOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={redeeming || !upiId.trim() || redeemAmount <= 0 || redeemAmount > Number(data.availableBalance ?? 0)}
-                onClick={async () => {
-                  setRedeeming(true);
-                  try {
-                    await api('/api/student/redemptions', {
-                      method: 'POST',
-                      body: JSON.stringify({ amount: redeemAmount, upi_id: upiId.trim() }),
-                    });
-                    setRedeemOpen(false);
-                    setUpiId('');
-                    window.alert(
-                      'Successfully submitted! You will get a payout from our online platform shortly, in 24 to 48 working hours.'
-                    );
-                    setRedeemFeedback({
-                      type: 'success',
-                      text: `Successfully submitted! You will receive your payout of ${formatCurrency(redeemAmount)} within 24 to 48 working hours.`,
-                    });
-                    loadReferrals();
-                  } catch (err) {
-                    setRedeemFeedback({
-                      type: 'error',
-                      text: err instanceof Error ? err.message : 'Unable to submit redemption request.',
-                    });
-                    setRedeemOpen(false);
-                  } finally {
-                    setRedeeming(false);
-                  }
+                onClick={() => {
+                  setRedeemOpen(false);
+                  setRedeemSuccess(null);
+                  setRedeemModalError('');
                 }}
-                className="px-5 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="p-1.5 rounded-full hover:bg-white/15 transition cursor-pointer"
+                aria-label="Close redeem modal"
               >
-                {redeeming ? 'Submitting…' : 'Submit UPI & Redeem'}
+                <X className="w-5 h-5" />
               </button>
             </div>
+
+            {redeemSuccess ? (
+              <div className="p-6 text-center">
+                <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                  <CheckCircle2 className="w-9 h-9" />
+                </div>
+                <h4 className="font-display font-bold text-xl text-slate-900">Successfully Submitted!</h4>
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                  You will get your payout from <span className="font-semibold text-[#00338D]">O-Learning Platform</span> shortly, within <span className="font-semibold text-slate-900">24 to 48 working hours</span>.
+                </p>
+                <div className="mt-5 bg-slate-50 rounded-2xl p-4 text-left text-xs space-y-2 border border-slate-200">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">UPI ID</span>
+                    <span className="font-mono font-semibold text-slate-900">{redeemSuccess.upiId}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Redeem Amount</span>
+                    <span className="font-bold text-emerald-600">{formatCurrency(redeemSuccess.amount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Status</span>
+                    <span className="font-semibold text-amber-600">Pending (24–48 working hrs)</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRedeemOpen(false);
+                    setRedeemSuccess(null);
+                  }}
+                  className="mt-6 w-full py-3 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white font-bold text-sm transition cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <div className="p-6 space-y-4">
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Enter your UPI ID below to receive your referral payout within 24 to 48 working hours.
+                </p>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    UPI ID *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="e.g. yourname@okicici or 9876543210@ybl"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Amount to Redeem (Max {formatCurrency(data.availableBalance ?? 0)})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Number(data.availableBalance ?? 0)}
+                    value={redeemAmount}
+                    onChange={(e) => setRedeemAmount(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
+                  />
+                </div>
+                {redeemModalError && (
+                  <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                    {redeemModalError}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setRedeemOpen(false)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={redeeming || !upiId.trim() || redeemAmount <= 0 || redeemAmount > Number(data.availableBalance ?? 0)}
+                    onClick={async () => {
+                      setRedeeming(true);
+                      setRedeemModalError('');
+                      const submittedUpi = upiId.trim();
+                      const submittedAmt = redeemAmount;
+                      try {
+                        await api('/api/student/redemptions', {
+                          method: 'POST',
+                          body: JSON.stringify({ amount: submittedAmt, upi_id: submittedUpi }),
+                        });
+                        setUpiId('');
+                        setRedeemSuccess({ amount: submittedAmt, upiId: submittedUpi });
+                        setRedeemFeedback({
+                          type: 'success',
+                          text: `Successfully submitted! You will receive your payout of ${formatCurrency(submittedAmt)} within 24 to 48 working hours.`,
+                        });
+                        loadReferrals();
+                      } catch (err) {
+                        setRedeemModalError(
+                          err instanceof Error ? err.message : 'Unable to submit redemption request.'
+                        );
+                      } finally {
+                        setRedeeming(false);
+                      }
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {redeeming ? 'Submitting…' : 'Submit UPI & Redeem'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
