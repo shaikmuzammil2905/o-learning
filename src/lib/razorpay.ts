@@ -40,7 +40,7 @@ declare global {
 }
 
 export const RAZORPAY_KEY_ID =
-  import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_U0uW1zCdYUSuPO';
+  import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 
 export function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {

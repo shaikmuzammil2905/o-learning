@@ -676,8 +676,8 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     .digest('hex');
 
   // Razorpay Order Creation via official API
-  const rzpKeyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_U0uW1zCdYUSuPO';
-  const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET || 'rSLPGCibFy5ynJTWWR2nU3Fj';
+  const rzpKeyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '';
+  const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
   let razorpayOrder: { id: string; amount: number; currency: string } | null = null;
 
   if (finalAmount > 0 && rzpKeyId && rzpKeySecret) {
@@ -779,7 +779,7 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
   }
 
   // Cryptographic Razorpay Signature Verification
-  const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET || 'rSLPGCibFy5ynJTWWR2nU3Fj';
+  const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
   if (razorpay_payment_id && razorpay_order_id && razorpay_signature && rzpKeySecret) {
     const expectedSignature = crypto
       .createHmac('sha256', rzpKeySecret)
