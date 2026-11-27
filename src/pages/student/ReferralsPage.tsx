@@ -89,6 +89,7 @@ export function ReferralsPage() {
   const [shareTarget, setShareTarget] = useState<{ course: Course; presetCode?: string } | null>(null);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemAmount, setRedeemAmount] = useState(0);
+  const [upiId, setUpiId] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [redeemFeedback, setRedeemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -183,7 +184,7 @@ export function ReferralsPage() {
               {data.config.headline || 'Invite Friends & Earn Rewards!'}
             </h2>
             <p className="text-sm text-blue-100 mt-2">
-              Share your personal referral link or any individual course link via WhatsApp, Instagram, or Copy Link.
+              Refer your friend or any family member using your referral link. When they purchase any course on O-Learning Platform, you will earn a referral reward!
             </p>
 
             {/* My Referral Link */}
@@ -304,7 +305,7 @@ export function ReferralsPage() {
                 )}
               </div>
               <p className="text-xs text-slate-600">
-                Apply this balance as a discount when purchasing a new course, or click Redeem to have our team contact you on your registered mobile / WhatsApp.
+                Refer your friend or any family member — once they purchase any course, you can apply this balance as a discount on a new course or click Redeem to submit your UPI ID.
               </p>
               {redeemFeedback && (
                 <p
@@ -471,7 +472,12 @@ export function ReferralsPage() {
                       <tr key={red.id}>
                         <td className="py-3 px-4 text-slate-600">{formatDateTime(red.created_at)}</td>
                         <td className="py-3 px-4 font-bold text-slate-900">{formatCurrency(red.amount)}</td>
-                        <td className="py-3 px-4 text-slate-600">{red.method}</td>
+                        <td className="py-3 px-4 text-slate-600">
+                          {red.method}
+                          {red.account_reference && (
+                            <span className="block font-mono text-[11px] text-slate-500">{red.account_reference}</span>
+                          )}
+                        </td>
                         <td className="py-3 px-4">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -503,10 +509,23 @@ export function ReferralsPage() {
       {redeemOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
-            <h3 className="font-display font-bold text-lg text-[#002B7A]">Request Reward Redemption</h3>
+            <h3 className="font-display font-bold text-lg text-[#002B7A]">Redeem Referral Reward</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              No bank or UPI details are collected here. Once you submit this request, our admin team will contact you on your registered mobile number / WhatsApp to settle the reward.
+              Enter your UPI ID below to receive your referral payout within 24 to 48 working hours.
             </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                UPI ID *
+              </label>
+              <input
+                type="text"
+                required
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="e.g. yourname@okicici or 9876543210@ybl"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
+              />
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Amount to Redeem (Max {formatCurrency(data.availableBalance ?? 0)})
@@ -530,18 +549,22 @@ export function ReferralsPage() {
               </button>
               <button
                 type="button"
-                disabled={redeeming || redeemAmount <= 0 || redeemAmount > Number(data.availableBalance ?? 0)}
+                disabled={redeeming || !upiId.trim() || redeemAmount <= 0 || redeemAmount > Number(data.availableBalance ?? 0)}
                 onClick={async () => {
                   setRedeeming(true);
                   try {
                     await api('/api/student/redemptions', {
                       method: 'POST',
-                      body: JSON.stringify({ amount: redeemAmount }),
+                      body: JSON.stringify({ amount: redeemAmount, upi_id: upiId.trim() }),
                     });
                     setRedeemOpen(false);
+                    setUpiId('');
+                    window.alert(
+                      'Successfully submitted! You will get a payout from our online platform shortly, in 24 to 48 working hours.'
+                    );
                     setRedeemFeedback({
                       type: 'success',
-                      text: `Redemption request of ${formatCurrency(redeemAmount)} submitted! Our team will contact you shortly.`,
+                      text: `Successfully submitted! You will receive your payout of ${formatCurrency(redeemAmount)} within 24 to 48 working hours.`,
                     });
                     loadReferrals();
                   } catch (err) {
@@ -556,7 +579,7 @@ export function ReferralsPage() {
                 }}
                 className="px-5 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                {redeeming ? 'Submitting…' : 'Confirm Redeem'}
+                {redeeming ? 'Submitting…' : 'Submit UPI & Redeem'}
               </button>
             </div>
           </div>

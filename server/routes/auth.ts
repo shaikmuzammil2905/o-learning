@@ -74,24 +74,15 @@ async function createStudentAccount(params: {
   const newUserId = result.lastInsertRowid;
 
   if (referrerId) {
-    const cmsRef = await dbGet<{ value_json: string }>(
-      "SELECT value_json FROM cms_settings WHERE key = 'referral'"
-    );
-    const rewardAmount = cmsRef ? JSON.parse(cmsRef.value_json).rewardAmount ?? 250 : 250;
     await dbRun(
       `INSERT INTO referrals (referrer_id, referred_user_id, referral_code, status, reward_amount)
-       VALUES (?, ?, ?, 'successful', ?)`,
-      [referrerId, newUserId, cleanRef, rewardAmount]
-    );
-    // Credit the referrer's wallet balance
-    await dbRun(
-      'UPDATE users SET credits = COALESCE(credits, 0) + ? WHERE id = ?',
-      [rewardAmount, referrerId]
+       VALUES (?, ?, ?, 'pending', 0)`,
+      [referrerId, newUserId, cleanRef]
     );
     await dbRun(
       `INSERT INTO notifications (user_id, title, message, type)
-       VALUES (?, 'Referral Reward Credited!', ?, 'success')`,
-      [referrerId, `${params.fullName} joined using your referral code. You earned ₹${rewardAmount} reward!`]
+       VALUES (?, 'New Referral Joined!', ?, 'info')`,
+      [referrerId, `${params.fullName} registered using your referral link. Your referral reward will be credited once they purchase any course.`]
     );
   }
 

@@ -479,7 +479,16 @@ async function attributeCourseReferral(
   rawReferralCode?: unknown,
   paymentId: number | null = null
 ): Promise<void> {
-  const cleanCode = String(rawReferralCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  let cleanCode = String(rawReferralCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) {
+    const refOwnerRow = (await dbGet(
+      'SELECT u.referral_code FROM users me JOIN users u ON u.id = me.referred_by WHERE me.id = ? AND u.is_active = 1',
+      [studentId]
+    )) as { referral_code: string } | undefined;
+    if (refOwnerRow?.referral_code) {
+      cleanCode = String(refOwnerRow.referral_code).trim().toUpperCase();
+    }
+  }
   if (!cleanCode) return;
 
   // Validate against course_referral_links or user referral_code
@@ -554,6 +563,34 @@ async function attributeCourseReferral(
       perEnrollReward = Math.min(perEnrollReward, maxReward);
     }
     if (perEnrollReward <= 0) return;
+
+    // One referral reward per referred friend (works across multiple referred friends)
+    const alreadyRewardedSignup = await dbGet(
+      "SELECT id FROM referrals WHERE referrer_id = ? AND referred_user_id = ? AND status = 'successful'",
+      [link.referrer_id, studentId]
+    );
+    const prevAttrCount = (await dbGet(
+      'SELECT COUNT(*) as c FROM course_referral_attributions WHERE referrer_id = ? AND referred_user_id = ? AND course_id != ?',
+      [link.referrer_id, studentId, courseId]
+    )) as { c: number } | undefined;
+    if (alreadyRewardedSignup || Number(prevAttrCount?.c || 0) > 0) return;
+
+    const pendingRef = await dbGet(
+      'SELECT id FROM referrals WHERE referrer_id = ? AND referred_user_id = ?',
+      [link.referrer_id, studentId]
+    );
+    if (pendingRef) {
+      await dbRun(
+        "UPDATE referrals SET status = 'successful', reward_amount = ? WHERE referrer_id = ? AND referred_user_id = ?",
+        [perEnrollReward, link.referrer_id, studentId]
+      );
+    } else {
+      await dbRun(
+        `INSERT INTO referrals (referrer_id, referred_user_id, referral_code, status, reward_amount)
+         VALUES (?, ?, ?, 'successful', ?)`,
+        [link.referrer_id, studentId, link.referral_code, perEnrollReward]
+      );
+    }
 
     (await dbRun(
       'UPDATE users SET credits = COALESCE(credits, 0) + ? WHERE id = ?',
@@ -1401,6 +1438,11 @@ router.post('/redemptions', asyncHandler(async (req, res) => {
   const availableBalance = Math.max(0, Number(uRow?.credits || 0) - Number(pRow?.total || 0));
 
   const reqAmount = Number(req.body?.amount ?? availableBalance);
+  const upiId = String(req.body?.upi_id || '').trim();
+  if (!upiId || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiId)) {
+    res.status(400).json({ error: 'Please enter a valid UPI ID (e.g. name@upi).' });
+    return;
+  }
   if (!Number.isFinite(reqAmount) || reqAmount <= 0) {
     res.status(400).json({ error: 'You do not have any available reward balance to redeem.' });
     return;
@@ -1410,17 +1452,16 @@ router.post('/redemptions', asyncHandler(async (req, res) => {
     return;
   }
 
-  const contactRef = uRow?.mobile || uRow?.email || '';
   const inserted = await dbRun(
     `INSERT INTO redemptions (user_id, amount, method, account_reference, status, notes)
-     VALUES (?, ?, 'Offline / WhatsApp', ?, 'Pending', 'Requested by student — admin to contact on registered mobile/WhatsApp')
+     VALUES (?, ?, 'UPI', ?, 'Pending', 'UPI payout requested — 24 to 48 working hours')
      RETURNING id`,
-    [sid, reqAmount, contactRef]
+    [sid, reqAmount, upiId]
   );
   await dbRun(
     `INSERT INTO notifications (user_id, title, message, type)
      VALUES (?, 'Redemption Request Submitted', ?, 'info')`,
-    [sid, `Your referral reward redemption request of ₹${reqAmount} has been submitted. Our team will contact you shortly.`]
+    [sid, `Successfully submitted your UPI ID (${upiId}) for ₹${reqAmount}. You will receive your payout within 24 to 48 working hours.`]
   );
 
   const redemption = await dbGet(

@@ -2885,8 +2885,13 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                             </td>
                             <td className="py-3 px-3 text-slate-300 max-w-xs">
                               <p className="font-semibold">{String(red.method)}</p>
-                              <p className="text-[11px] text-slate-400">
-                                {String(red.notes || red.account_details || '—')}
+                              {Boolean(red.account_details) && (
+                                <p className="text-xs font-mono font-bold text-emerald-300 mt-0.5">
+                                  UPI: {String(red.account_details)}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {String(red.notes || '—')}
                               </p>
                             </td>
                             <td className="py-3 px-3">
