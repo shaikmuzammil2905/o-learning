@@ -522,11 +522,39 @@ async function attributeCourseReferral(
 
   if (link.referrer_id) {
     const course = (await dbGet('SELECT title FROM courses WHERE id = ?', [courseId])) as { title: string } | undefined;
-    // Credit the referrer for each course enrollment via their referral
+    const payRow = (await dbGet('SELECT final_amount FROM payments WHERE id = ?', [paymentId])) as
+      | { final_amount: number }
+      | undefined;
+    const paidAmount = Number(payRow?.final_amount ?? 0);
+
+    // Enforce Referral Reward Rules from Admin Settings & CMS
     const cmsRefEnroll = (await dbGet("SELECT value_json FROM cms_settings WHERE key = 'referral'")) as { value_json: string } | undefined;
-    const perEnrollReward: number = cmsRefEnroll
-      ? (JSON.parse(cmsRefEnroll.value_json).perEnrollReward ?? JSON.parse(cmsRefEnroll.value_json).rewardAmount ?? 150)
-      : 150;
+    const refCfg = cmsRefEnroll
+      ? (JSON.parse(cmsRefEnroll.value_json) as {
+          enabled?: boolean;
+          rewardType?: string;
+          rewardAmount?: number;
+          perEnrollReward?: number;
+          minPurchase?: number;
+          maxReward?: number;
+        })
+      : { enabled: true, rewardType: 'fixed', rewardAmount: 200, minPurchase: 0, maxReward: 2500 };
+
+    if (refCfg.enabled === false) return;
+
+    const minPurchase = Number(refCfg.minPurchase || 0);
+    if (minPurchase > 0 && paidAmount < minPurchase) return;
+
+    const rawAmount = Number(refCfg.perEnrollReward ?? refCfg.rewardAmount ?? 200);
+    const isPercent = ['percent', 'percentage'].includes(String(refCfg.rewardType || 'fixed').toLowerCase());
+    let perEnrollReward = isPercent ? Math.round((paidAmount * rawAmount) / 100) : rawAmount;
+
+    const maxReward = Number(refCfg.maxReward || 0);
+    if (maxReward > 0) {
+      perEnrollReward = Math.min(perEnrollReward, maxReward);
+    }
+    if (perEnrollReward <= 0) return;
+
     (await dbRun(
       'UPDATE users SET credits = COALESCE(credits, 0) + ? WHERE id = ?',
       [perEnrollReward, link.referrer_id]
@@ -534,7 +562,7 @@ async function attributeCourseReferral(
     (await dbRun(`
       INSERT INTO notifications (user_id, title, message, type)
       VALUES (?, 'Course Referral Reward Credited!', ?, 'success')
-     RETURNING id`, [link.referrer_id, `A learner enrolled in "${course?.title || 'a course'}" via your referral link. ₹${perEnrollReward} credited to your wallet!`]));
+     RETURNING id`, [link.referrer_id, `A learner enrolled in "${course?.title || 'a course'}" via your referral link. ₹${perEnrollReward} credited to your reward balance!`]));
   }
 }
 
