@@ -290,7 +290,7 @@ export function CourseDetailPage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-[#FF9B3D]" />
-                {course.total_duration_text || course.duration || 'Self-paced'}
+                {course.duration || course.total_duration_text || 'Self-paced'}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[#FF9B3D]" />
@@ -358,7 +358,7 @@ export function CourseDetailPage() {
                   <p className="text-xs text-slate-500 mt-0.5">
                     {course.modules?.length || 0} Sections •{' '}
                     {course.total_lectures || course.modules?.reduce((acc, m) => acc + m.lessons.length, 0) || 0} Lectures •{' '}
-                    {course.total_duration_text || 'Comprehensive video series'}
+                    {course.duration || course.total_duration_text || 'Comprehensive video series'}
                   </p>
                 </div>
                 <button
@@ -596,7 +596,7 @@ export function CourseDetailPage() {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
                 <div className="absolute bottom-3 left-3 text-white text-xs font-bold bg-black/60 px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1.5">
                   <PlayCircle className="w-3.5 h-3.5 text-[#FF9B3D]" />
-                  <span>{course.total_duration_text || course.duration || 'Comprehensive Course'}</span>
+                  <span>{course.duration || course.total_duration_text || 'Comprehensive Course'}</span>
                 </div>
                 {course.is_enrolled && (
                   <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-bold shadow-md">
@@ -686,7 +686,7 @@ export function CourseDetailPage() {
                   </p>
                   <div className="flex items-center gap-2.5">
                     <Clock className="w-4 h-4 text-[#0052CC] shrink-0" />
-                    <span>{course.total_duration_text || course.duration || 'Self-paced'} on-demand video</span>
+                    <span>{course.duration || course.total_duration_text || 'Self-paced'} on-demand video</span>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <BookOpen className="w-4 h-4 text-[#FF7A00] shrink-0" />

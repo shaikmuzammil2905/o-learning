@@ -714,10 +714,10 @@ export const AdminCourseModal: React.FC<{
         description: form.description.trim() || form.short_description.trim(),
         timeline: form.timeline,
         level: form.level,
-        duration: form.duration,
+        duration: form.duration.trim() || 'Self-paced',
         language: form.language,
         price: Number(form.price) || 0,
-        discount_price: form.discount_price !== '' && form.discount_price !== null ? Number(form.discount_price) : null,
+        discount_price: null,
         original_price: form.original_price !== '' && form.original_price !== null ? Number(form.original_price) : null,
         is_free: form.is_free ? 1 : 0,
         is_published: form.is_published ? 1 : 0,
@@ -921,7 +921,7 @@ export const AdminCourseModal: React.FC<{
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Category *</label>
                       <select
@@ -936,6 +936,16 @@ export const AdminCourseModal: React.FC<{
                           </option>
                         ))}
                       </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">Overall Duration *</label>
+                      <input
+                        value={form.duration}
+                        onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                        placeholder="e.g. 10 Hours, 5 Hours"
+                        className={inputCls}
+                      />
                     </div>
 
                     <div>

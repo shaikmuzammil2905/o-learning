@@ -736,7 +736,7 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
     UPDATE courses
     SET title = COALESCE(?, title),
         slug = COALESCE(?, slug),
-        category_id = COALESCE(?, category_id),
+        category_id = CASE WHEN ? THEN ? ELSE category_id END,
         short_description = COALESCE(?, short_description),
         description = COALESCE(?, description),
         thumbnail_url = COALESCE(?, thumbnail_url),
@@ -753,7 +753,7 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
         original_price = ?,
         is_free = COALESCE(?, is_free),
         featured = COALESCE(?, featured),
-        faculty_id = COALESCE(?, faculty_id),
+        faculty_id = CASE WHEN ? THEN ? ELSE faculty_id END,
         what_you_learn_json = COALESCE(?, what_you_learn_json),
         requirements_json = COALESCE(?, requirements_json),
         learning_outcomes_json = COALESCE(?, learning_outcomes_json),
@@ -765,6 +765,7 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
     WHERE id = ?
   `, [b.title ?? null,
     b.slug ? String(b.slug).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : null,
+    b.category_id !== undefined,
     b.category_id !== undefined ? (b.category_id ? Number(b.category_id) : null) : null,
     b.short_description ?? null,
     b.description ?? null,
@@ -786,6 +787,7 @@ const handleUpdateCourse = asyncHandler(async (req: any, res: any) => {
       : null,
     b.is_free !== undefined ? (b.is_free ? 1 : 0) : null,
     b.featured !== undefined ? (b.featured ? 1 : 0) : null,
+    b.faculty_id !== undefined,
     b.faculty_id !== undefined ? (b.faculty_id ? Number(b.faculty_id) : null) : null,
     b.what_you_learn ? JSON.stringify(b.what_you_learn) : (b.learning_outcomes ? JSON.stringify(b.learning_outcomes) : null),
     b.requirements ? JSON.stringify(b.requirements) : null,
