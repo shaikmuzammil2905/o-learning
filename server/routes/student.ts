@@ -583,17 +583,35 @@ router.post('/enroll/free', asyncHandler(async (req, res) => {
 
 router.post('/checkout', asyncHandler(async (req, res) => {
   const sid = req.user!.id;
-  const { item_type, item_id, method = 'UPI' } = req.body || {};
+  const { item_type, item_id, method = 'UPI', use_credits = false } = req.body || {};
   const validMethods = ['UPI', 'Card', 'NetBanking', 'Wallet'];
   if (!validMethods.includes(method)) {
     res.status(400).json({ error: 'Unsupported payment method selected.' });
     return;
   }
 
+  const getAvailableCredits = async (userId: number) => {
+    const uRow = (await dbGet('SELECT COALESCE(credits, 0) as credits FROM users WHERE id = ?', [userId])) as
+      | { credits: number }
+      | undefined;
+    const pRow = (await dbGet(
+      "SELECT COALESCE(SUM(amount), 0) as total FROM redemptions WHERE user_id = ? AND LOWER(status) IN ('pending', 'processing')",
+      [userId]
+    )) as { total: number } | undefined;
+    const totalCredits = Number(uRow?.credits || 0);
+    const pendingRedemptions = Number(pRow?.total || 0);
+    return {
+      totalCredits,
+      pendingRedemptions,
+      availableBalance: Math.max(0, totalCredits - pendingRedemptions),
+    };
+  };
+
   let itemTitle = '';
   let amount = 0;
   let discountAmount = 0;
   let finalAmount = 0;
+  let creditsUsed = 0;
 
   if (item_type === 'course') {
     const course = (await dbGet('SELECT * FROM courses WHERE id = ? AND is_published = 1', [Number(item_id)])) as { id: number; title: string; price: number; discount_price: number | null; is_free: number } | undefined;
@@ -609,6 +627,11 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     itemTitle = course.title;
     amount = course.price;
     finalAmount = course.is_free ? 0 : course.discount_price ?? course.price;
+    if (use_credits && finalAmount > 0) {
+      const { availableBalance } = await getAvailableCredits(sid);
+      creditsUsed = Math.min(availableBalance, finalAmount);
+      finalAmount = Math.max(0, finalAmount - creditsUsed);
+    }
     discountAmount = Math.max(0, amount - finalAmount);
   } else if (item_type === 'subscription') {
     const plan = (await dbGet('SELECT * FROM subscription_plans WHERE id = ? AND is_active = 1', [Number(item_id)])) as { id: number; name: string; price: number } | undefined;
@@ -643,25 +666,25 @@ router.post('/checkout', asyncHandler(async (req, res) => {
     return;
   }
 
-  // Reuse an existing pending order for the same student + item + amount to avoid stray Pending rows
+  // Reuse an existing pending order for the same student + item + amount + credits_used to avoid stray Pending rows
   const existingPending = (await dbGet(
-    "SELECT id, order_ref, final_amount FROM payments WHERE student_id = ? AND item_type = ? AND item_id = ? AND status = 'pending' AND final_amount = ? ORDER BY id DESC LIMIT 1",
-    [sid, item_type, Number(item_id), finalAmount]
+    "SELECT id, order_ref, final_amount FROM payments WHERE student_id = ? AND item_type = ? AND item_id = ? AND status = 'pending' AND final_amount = ? AND COALESCE(credits_used, 0) = ? ORDER BY id DESC LIMIT 1",
+    [sid, item_type, Number(item_id), finalAmount, creditsUsed]
   )) as { id: number; order_ref: string; final_amount: number } | undefined;
 
   let payment: { id: number; order_ref: string; final_amount: number };
   if (existingPending) {
     await dbRun(
-      'UPDATE payments SET item_title = ?, amount = ?, discount_amount = ?, method = ? WHERE id = ?',
-      [itemTitle, amount, discountAmount, method, existingPending.id]
+      'UPDATE payments SET item_title = ?, amount = ?, discount_amount = ?, method = ?, credits_used = ? WHERE id = ?',
+      [itemTitle, amount, discountAmount, method, creditsUsed, existingPending.id]
     );
     payment = existingPending;
   } else {
     const orderRef = `ORD-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
     const resInsert = (await dbRun(`
-        INSERT INTO payments (order_ref, student_id, item_type, item_id, item_title, amount, discount_amount, final_amount, method, status, gateway_txn_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '')
-       RETURNING id`, [orderRef, sid, item_type, Number(item_id), itemTitle, amount, discountAmount, finalAmount, method]));
+        INSERT INTO payments (order_ref, student_id, item_type, item_id, item_title, amount, discount_amount, final_amount, credits_used, method, status, gateway_txn_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '')
+       RETURNING id`, [orderRef, sid, item_type, Number(item_id), itemTitle, amount, discountAmount, finalAmount, creditsUsed, method]));
 
     payment = (await dbGet('SELECT * FROM payments WHERE id = ?', [Number(resInsert.lastInsertRowid)])) as {
       id: number;
@@ -746,6 +769,7 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
         item_id: number;
         item_title: string;
         final_amount: number;
+        credits_used?: number;
         method: string;
         status: string;
       }
@@ -816,9 +840,23 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
       return;
     }
     const currentDbPrice = liveCourse.is_free ? 0 : liveCourse.discount_price ?? liveCourse.price;
-    if (Number(payment.final_amount) !== Number(currentDbPrice)) {
+    const creditsUsed = Number(payment.credits_used || 0);
+    const expectedFinal = Math.max(0, Number(currentDbPrice) - creditsUsed);
+    if (Number(payment.final_amount) !== expectedFinal) {
       res.status(409).json({ error: 'Course pricing changed during checkout. Please initiate a fresh checkout.' });
       return;
+    }
+    if (creditsUsed > 0) {
+      const uRow = (await dbGet('SELECT COALESCE(credits, 0) as credits FROM users WHERE id = ?', [sid])) as { credits: number } | undefined;
+      const pRow = (await dbGet(
+        "SELECT COALESCE(SUM(amount), 0) as total FROM redemptions WHERE user_id = ? AND LOWER(status) IN ('pending', 'processing')",
+        [sid]
+      )) as { total: number } | undefined;
+      const avail = Math.max(0, Number(uRow?.credits || 0) - Number(pRow?.total || 0));
+      if (avail < creditsUsed) {
+        res.status(409).json({ error: 'Your available referral credit balance changed. Please start checkout again.' });
+        return;
+      }
     }
   } else if (payment.item_type === 'test') {
     const liveTest = (await dbGet('SELECT id, is_published, price FROM tests WHERE id = ?', [payment.item_id])) as { id: number; is_published: number; price: number } | undefined;
@@ -834,6 +872,12 @@ router.post('/payments/:paymentId/verify', asyncHandler(async (req, res) => {
 
   const txnId = razorpay_payment_id || `${payment.method.toUpperCase()}-OLR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   (await dbRun("UPDATE payments SET status = 'successful', gateway_txn_id = ? WHERE id = ?", [txnId, payment.id]));
+  if (Number(payment.credits_used || 0) > 0) {
+    await dbRun('UPDATE users SET credits = GREATEST(0, COALESCE(credits, 0) - ?) WHERE id = ?', [
+      Number(payment.credits_used),
+      sid,
+    ]);
+  }
   // Clean up any leftover pending attempts for this same student + item
   await dbRun(
     "DELETE FROM payments WHERE student_id = ? AND item_type = ? AND item_id = ? AND status = 'pending' AND id != ?",
@@ -1287,6 +1331,18 @@ router.get('/referrals', asyncHandler(async (req, res) => {
       LIMIT 15
     `, [sid]));
 
+  const uRow = (await dbGet('SELECT COALESCE(credits, 0) as credits FROM users WHERE id = ?', [sid])) as
+    | { credits: number }
+    | undefined;
+  const redemptions = (await dbAll(
+    'SELECT id, amount, method, account_reference, status, notes, created_at, updated_at FROM redemptions WHERE user_id = ? ORDER BY created_at DESC',
+    [sid]
+  )) as Array<{ id: number; amount: number; method: string; account_reference: string; status: string; notes: string; created_at: string; updated_at: string }>;
+  const pendingRedemptions = redemptions
+    .filter((r) => ['pending', 'processing'].includes(String(r.status).toLowerCase()))
+    .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+  const availableBalance = Math.max(0, Number(uRow?.credits || 0) - pendingRedemptions);
+
   res.json({
     referral_code: req.user!.referral_code,
     stats: {
@@ -1294,11 +1350,58 @@ router.get('/referrals', asyncHandler(async (req, res) => {
       successfulReferrals,
       rewardsEarned,
     },
+    availableBalance,
+    pendingRedemptions,
+    redemptions,
     config,
     referrals: list,
     courseShares,
     courseStats,
     recentEvents,
+  });
+}));
+
+router.post('/redemptions', asyncHandler(async (req, res) => {
+  const sid = req.user!.id;
+  const uRow = (await dbGet('SELECT COALESCE(credits, 0) as credits, mobile, email FROM users WHERE id = ?', [sid])) as
+    | { credits: number; mobile: string; email: string }
+    | undefined;
+  const pRow = (await dbGet(
+    "SELECT COALESCE(SUM(amount), 0) as total FROM redemptions WHERE user_id = ? AND LOWER(status) IN ('pending', 'processing')",
+    [sid]
+  )) as { total: number } | undefined;
+  const availableBalance = Math.max(0, Number(uRow?.credits || 0) - Number(pRow?.total || 0));
+
+  const reqAmount = Number(req.body?.amount ?? availableBalance);
+  if (!Number.isFinite(reqAmount) || reqAmount <= 0) {
+    res.status(400).json({ error: 'You do not have any available reward balance to redeem.' });
+    return;
+  }
+  if (reqAmount > availableBalance) {
+    res.status(400).json({ error: `Requested amount exceeds your available balance (₹${availableBalance}).` });
+    return;
+  }
+
+  const contactRef = uRow?.mobile || uRow?.email || '';
+  const inserted = await dbRun(
+    `INSERT INTO redemptions (user_id, amount, method, account_reference, status, notes)
+     VALUES (?, ?, 'Offline / WhatsApp', ?, 'Pending', 'Requested by student — admin to contact on registered mobile/WhatsApp')
+     RETURNING id`,
+    [sid, reqAmount, contactRef]
+  );
+  await dbRun(
+    `INSERT INTO notifications (user_id, title, message, type)
+     VALUES (?, 'Redemption Request Submitted', ?, 'info')`,
+    [sid, `Your referral reward redemption request of ₹${reqAmount} has been submitted. Our team will contact you shortly.`]
+  );
+
+  const redemption = await dbGet(
+    'SELECT id, amount, method, account_reference, status, notes, created_at, updated_at FROM redemptions WHERE id = ?',
+    [Number(inserted.lastInsertRowid)]
+  );
+  res.status(201).json({
+    redemption,
+    availableBalance: Math.max(0, availableBalance - reqAmount),
   });
 }));
 

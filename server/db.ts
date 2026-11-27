@@ -534,6 +534,7 @@ export async function initDatabase(): Promise<void> {
   await safeAddCol('tests', "test_type TEXT NOT NULL DEFAULT 'dedicated_exam'");
   await safeAddCol('enrollments', "downloaded_notes_json TEXT NOT NULL DEFAULT '[]'");
   await safeAddCol('enrollments', "completed_quizzes_json TEXT NOT NULL DEFAULT '[]'");
+  await safeAddCol('payments', 'credits_used DOUBLE PRECISION NOT NULL DEFAULT 0');
 
   const userCountRow = await dbGet<{ c: number }>('SELECT COUNT(*) as c FROM users');
   if ((userCountRow?.c ?? 0) === 0) {

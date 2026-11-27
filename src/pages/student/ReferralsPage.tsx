@@ -34,6 +34,16 @@ interface CourseShareRecord {
   created_at: string;
 }
 
+interface RedemptionRecord {
+  id: number;
+  amount: number;
+  method: string;
+  account_reference: string;
+  status: string;
+  notes: string;
+  created_at: string;
+}
+
 interface ReferralData {
   referral_code: string;
   stats: {
@@ -41,6 +51,9 @@ interface ReferralData {
     successfulReferrals: number;
     rewardsEarned: number;
   };
+  availableBalance?: number;
+  pendingRedemptions?: number;
+  redemptions?: RedemptionRecord[];
   config: {
     rewardAmount: number;
     discountPercent: number;
@@ -74,6 +87,10 @@ export function ReferralsPage() {
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareTarget, setShareTarget] = useState<{ course: Course; presetCode?: string } | null>(null);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemAmount, setRedeemAmount] = useState(0);
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemFeedback, setRedeemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadReferrals = () => {
     api<ReferralData>('/api/student/referrals')
@@ -272,6 +289,49 @@ export function ReferralsPage() {
           </div>
         </div>
 
+        {/* Reward Usage & Redemption Banner (No Wallet Card, No Bank/UPI Form) */}
+        {((data.availableBalance ?? 0) > 0 || (data.pendingRedemptions ?? 0) > 0 || redeemFeedback) && (
+          <div className="bg-white rounded-2xl border border-orange-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="font-display font-bold text-base text-[#002B7A]">
+                  Available Reward Balance: {formatCurrency(data.availableBalance ?? 0)}
+                </h3>
+                {(data.pendingRedemptions ?? 0) > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+                    Pending Redemption: {formatCurrency(data.pendingRedemptions ?? 0)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600">
+                Apply this balance as a discount when purchasing a new course, or click Redeem to have our team contact you on your registered mobile / WhatsApp.
+              </p>
+              {redeemFeedback && (
+                <p
+                  className={`text-xs font-semibold pt-1 ${
+                    redeemFeedback.type === 'success' ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
+                  {redeemFeedback.text}
+                </p>
+              )}
+            </div>
+            {(data.availableBalance ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRedeemFeedback(null);
+                  setRedeemAmount(Number(data.availableBalance ?? 0));
+                  setRedeemOpen(true);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white font-bold text-xs shrink-0 cursor-pointer shadow-sm transition"
+              >
+                Redeem Reward
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Course Referral Activity with Share Again */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
@@ -383,7 +443,125 @@ export function ReferralsPage() {
             </div>
           )}
         </div>
+        {/* My Redemption Requests */}
+        {(data.redemptions || []).length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="font-display font-bold text-base text-[#002B7A]">My Redemption Requests</h3>
+                <p className="text-xs text-slate-500">Track the status of your referral reward redemptions</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider">
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Amount</th>
+                    <th className="py-3 px-4">Mode</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(data.redemptions || []).map((red) => {
+                    const isDone = String(red.status).toLowerCase() === 'paid';
+                    const isRejected = String(red.status).toLowerCase() === 'rejected';
+                    return (
+                      <tr key={red.id}>
+                        <td className="py-3 px-4 text-slate-600">{formatDateTime(red.created_at)}</td>
+                        <td className="py-3 px-4 font-bold text-slate-900">{formatCurrency(red.amount)}</td>
+                        <td className="py-3 px-4 text-slate-600">{red.method}</td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              isDone
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : isRejected
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}
+                          >
+                            {isDone ? 'Redemption Done' : red.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">
+                          {isDone
+                            ? 'Referred amount has been credited to your account.'
+                            : red.notes || 'Pending admin review'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
+
+      {redeemOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
+            <h3 className="font-display font-bold text-lg text-[#002B7A]">Request Reward Redemption</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              No bank or UPI details are collected here. Once you submit this request, our admin team will contact you on your registered mobile number / WhatsApp to settle the reward.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Amount to Redeem (Max {formatCurrency(data.availableBalance ?? 0)})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={Number(data.availableBalance ?? 0)}
+                value={redeemAmount}
+                onChange={(e) => setRedeemAmount(Number(e.target.value))}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0052CC]"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRedeemOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={redeeming || redeemAmount <= 0 || redeemAmount > Number(data.availableBalance ?? 0)}
+                onClick={async () => {
+                  setRedeeming(true);
+                  try {
+                    await api('/api/student/redemptions', {
+                      method: 'POST',
+                      body: JSON.stringify({ amount: redeemAmount }),
+                    });
+                    setRedeemOpen(false);
+                    setRedeemFeedback({
+                      type: 'success',
+                      text: `Redemption request of ${formatCurrency(redeemAmount)} submitted! Our team will contact you shortly.`,
+                    });
+                    loadReferrals();
+                  } catch (err) {
+                    setRedeemFeedback({
+                      type: 'error',
+                      text: err instanceof Error ? err.message : 'Unable to submit redemption request.',
+                    });
+                    setRedeemOpen(false);
+                  } finally {
+                    setRedeeming(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {redeeming ? 'Submitting…' : 'Confirm Redeem'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {shareTarget && (
         <CourseShareModal

@@ -1,34 +1,37 @@
-# Referral Redemptions & Wallet Usage Implementation Plan
-
-> Saved for later implementation.
+# Referral Redemptions & Checkout Credit Plan
 
 ## Overview
-Enable students to self-request referral reward withdrawals (UPI / Bank Transfer) or apply their earned `users.credits` wallet balance toward purchasing a new course, with full Admin approval & payout tracking.
+Enable students to use their earned referral reward balance (`users.credits`) in two safe, Razorpay-compliant ways — **without** displaying a Wallet box or collecting bank account / UPI details on the website:
+
+1. **Apply Referral Credit at Course Checkout**: Students can apply their available reward balance as a discount when purchasing a new course.
+2. **Redeem via Admin (Offline / WhatsApp)**: Students click **Redeem** on their Refer & Earn page to submit a request; Admin contacts them via Phone/WhatsApp, settles the payout offline, and marks the request as **Redemption Done** (with confirmation).
 
 ---
 
-## 1. Backend: Student Redemption Endpoints (`server/routes/student.ts`)
+## 1. Database (`server/db.ts`)
+- Add `credits_used DOUBLE PRECISION NOT NULL DEFAULT 0` column to `payments` via `safeAddCol` to track referral credits applied during checkout.
+
+## 2. Backend: Student Endpoints (`server/routes/student.ts`)
 - **`GET /api/student/referrals`**:
-  - Also return `walletCredits` (`users.credits`), `pendingWithdrawals` (sum of `Pending` rows in `redemptions`), `availableBalance` (`Math.max(0, walletCredits - pendingWithdrawals)`), and `redemptions` history for the logged-in student.
+  - Returns `availableBalance` (`users.credits - pendingRedemptions`), `pendingRedemptions`, and `redemptions` history for the logged-in student.
 - **`POST /api/student/redemptions`**:
-  - Validate `amount > 0` and `amount <= availableBalance`.
-  - Require `method` (`'UPI'` or `'Bank Transfer'`) and at least one payout detail:
-    - UPI ID (e.g. `name@upi`), OR
-    - Bank Account details (Account Holder Name, Account Number, IFSC Code).
-  - Insert into `redemptions` (`user_id`, `amount`, `method`, `account_reference`, `status = 'Pending'`, `notes`).
-  - Insert confirmation notification into `notifications`.
+  - Validates `amount > 0` and `amount <= availableBalance`.
+  - Does not collect UPI/bank details on the site; records `method = 'Offline / WhatsApp'` and `account_reference = student mobile/email`, `status = 'Pending'`.
+  - Sends a confirmation notification to the student.
+- **`POST /api/student/checkout` & `POST /api/student/payments/:paymentId/verify`**:
+  - Supports `use_credits: true` for `item_type === 'course'`.
+  - Computes `creditsApplied = Math.min(availableBalance, coursePrice)`, reduces `final_amount`, stores `credits_used`, and deducts `credits_used` from `users.credits` upon verification (or enrolls immediately if `final_amount === 0`).
 
-## 2. Backend & Frontend: Apply Wallet Credits at Course Checkout (`server/routes/student.ts` & `PaymentModal.tsx`)
-- Allow `use_credits: true` in `POST /api/student/checkout` for `item_type === 'course'`.
-- Compute `creditsApplied = Math.min(userCredits, finalAmount)` and reduce `final_amount` accordingly.
-- Deduct `creditsApplied` from `users.credits` upon `POST /api/student/payments/verify` (or enroll immediately if `final_amount === 0`).
-- Add an **"Apply Wallet Credits (₹X available)"** checkbox in `PaymentModal.tsx`.
+## 3. Backend: Admin Endpoints (`server/routes/admin.ts`)
+- **`GET /api/admin/redemptions`**:
+  - Joins `u.mobile as user_mobile` alongside `user_name`, `user_email`, and `user_credits`.
+- **`PATCH /api/admin/redemptions/:id`**:
+  - Supports marking requests as `Paid` (displayed as **Redemption Done**), deducting `amount` from `users.credits` once and sending a `"Redemption Done!"` notification to the student.
 
-## 3. Frontend: Student Redeem UI & History (`src/pages/student/ReferralsPage.tsx`)
-- Display **Available Wallet Balance (₹)** and **Pending Withdrawals (₹)** summary cards.
-- Add **"Redeem / Request Withdrawal"** button (`#FF7A00`) opening a modal to choose **UPI** or **Bank Account**, enter details + amount, and submit.
-- Add **"My Redemption Requests"** table showing `Date`, `Amount`, `Method`, `Account Details`, `Status` (`Pending` / `Paid` / `Rejected`), and `Admin Notes`.
-
-## 4. Admin Redemptions (`/admin/redemptions`)
-- Student-submitted `Pending` requests appear immediately in `/admin/redemptions`.
-- Marking a request as `Paid` / `Approved` automatically deducts `amount` from `users.credits` and sends a success notification to the student.
+## 4. Frontend UI
+- **`src/pages/student/ReferralsPage.tsx`**:
+  - Displays **Available Reward Balance** and **Redeem Reward** button/modal (no bank/UPI form, no Wallet card) plus **My Redemption Requests** status table (`Pending`, `Redemption Done`, `Rejected`).
+- **`src/components/PaymentModal.tsx`**:
+  - Shows **Apply Referral Credit (₹X available)** checkbox on course checkout when `availableBalance > 0`.
+- **`src/pages/admin/AdminPortal.tsx` (`/admin/redemptions`)**:
+  - Displays student Name, Email, **Mobile Number + direct WhatsApp chat button**, Amount + current balance, Status (**Redemption Done** for `Paid`), and **Mark Redemption Done** / **Reject** buttons with confirmation dialogs.

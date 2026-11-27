@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Lock, ShieldCheck, X, XCircle } from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
 import { broadcastPlatformUpdate } from '../lib/realtime';
@@ -36,13 +36,27 @@ export function PaymentModal({
   const { user } = useAuth();
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
+  const [availableCredits, setAvailableCredits] = useState(0);
+  const [applyCredits, setApplyCredits] = useState(false);
   const [receipt, setReceipt] = useState<{
     order_ref: string;
     gateway_txn_id: string;
     final_amount: number;
   } | null>(null);
 
+  useEffect(() => {
+    setApplyCredits(false);
+    setAvailableCredits(0);
+    if (!open || itemType !== 'course' || finalAmount <= 0) return;
+    api<{ availableBalance?: number }>('/api/student/referrals')
+      .then((res) => setAvailableCredits(Number(res.availableBalance || 0)))
+      .catch(() => setAvailableCredits(0));
+  }, [open, itemType, itemId, finalAmount]);
+
   if (!open) return null;
+
+  const creditDiscount = itemType === 'course' && applyCredits ? Math.min(availableCredits, finalAmount) : 0;
+  const effectiveFinalAmount = Math.max(0, finalAmount - creditDiscount);
 
   const handleRazorpayPay = async () => {
     setError('');
@@ -62,11 +76,16 @@ export function PaymentModal({
         };
       }>('/api/student/checkout', {
         method: 'POST',
-        body: JSON.stringify({ item_type: itemType, item_id: itemId, method: 'Card' }),
+        body: JSON.stringify({
+          item_type: itemType,
+          item_id: itemId,
+          method: 'Card',
+          use_credits: itemType === 'course' && applyCredits,
+        }),
       });
 
-      // Free item: verify directly
-      if (finalAmount === 0 || checkout.payment.final_amount === 0) {
+      // Free item (or fully covered by referral credit): verify directly
+      if (effectiveFinalAmount === 0 || checkout.payment.final_amount === 0) {
         const verified = await api<{
           payment: { order_ref: string; gateway_txn_id: string; final_amount: number };
         }>(`/api/student/payments/${checkout.payment.id}/verify`, {
@@ -277,6 +296,22 @@ export function PaymentModal({
                   <span>- {formatCurrency(discountAmount)}</span>
                 </div>
               )}
+              {itemType === 'course' && availableCredits > 0 && finalAmount > 0 && (
+                <label className="flex items-center justify-between gap-2 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-xs cursor-pointer">
+                  <span className="flex items-center gap-2 font-semibold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={applyCredits}
+                      onChange={(e) => setApplyCredits(e.target.checked)}
+                      className="accent-[#FF7A00] w-3.5 h-3.5"
+                    />
+                    Apply Referral Credit ({formatCurrency(availableCredits)} available)
+                  </span>
+                  {creditDiscount > 0 && (
+                    <span className="font-bold text-emerald-600">- {formatCurrency(creditDiscount)}</span>
+                  )}
+                </label>
+              )}
               {referralCode && (
                 <div className="flex justify-between text-xs text-[#0052CC]">
                   <span>Referral Code</span>
@@ -285,7 +320,7 @@ export function PaymentModal({
               )}
               <div className="border-t border-slate-200 pt-2 flex justify-between font-bold text-base text-slate-900">
                 <span>Total Payable</span>
-                <span className="text-[#00338D]">{formatCurrency(finalAmount)}</span>
+                <span className="text-[#00338D]">{formatCurrency(effectiveFinalAmount)}</span>
               </div>
             </div>
 
@@ -319,8 +354,10 @@ export function PaymentModal({
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" /> Opening Razorpay…
                   </>
+                ) : effectiveFinalAmount === 0 ? (
+                  <>Enroll Free with Referral Credit</>
                 ) : (
-                  <>Pay with Razorpay · {formatCurrency(finalAmount)}</>
+                  <>Pay with Razorpay · {formatCurrency(effectiveFinalAmount)}</>
                 )}
               </button>
 

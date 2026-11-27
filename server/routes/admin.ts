@@ -2319,7 +2319,8 @@ router.get('/redemptions', asyncHandler(async (req, res) => {
   const { status = 'all' } = req.query;
   let sql = `
     SELECT red.*, red.account_reference as account_details,
-           u.full_name as user_name, u.email as user_email, COALESCE(u.credits, 0) as user_credits
+           u.full_name as user_name, u.email as user_email, u.mobile as user_mobile,
+           COALESCE(u.credits, 0) as user_credits
     FROM redemptions red
     JOIN users u ON u.id = red.user_id
   `;
@@ -2356,23 +2357,40 @@ router.patch('/redemptions/:id', asyncHandler(async (req, res) => {
     return;
   }
 
-  // Deduct credits from user wallet when admin marks redemption as Paid/Approved
+  const existing = (await dbGet('SELECT user_id, amount, status FROM redemptions WHERE id = ?', [id])) as
+    | { user_id: number; amount: number; status: string }
+    | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Redemption request not found.' });
+    return;
+  }
+
+  // Deduct credits from user balance once when admin marks redemption as Paid (Redemption Done) or Approved
   if (norm && (norm.toLowerCase() === 'paid' || norm.toLowerCase() === 'approved')) {
-    const existing = (await dbGet('SELECT user_id, amount, status FROM redemptions WHERE id = ?', [id])) as
-      | { user_id: number; amount: number; status: string }
-      | undefined;
-    if (existing && existing.status.toLowerCase() !== 'paid' && existing.status.toLowerCase() !== 'approved') {
-      // Only deduct once — skip if already paid/approved
-      (await dbRun(
+    if (existing.status.toLowerCase() !== 'paid' && existing.status.toLowerCase() !== 'approved') {
+      await dbRun(
         'UPDATE users SET credits = GREATEST(0, COALESCE(credits, 0) - ?) WHERE id = ?',
         [Number(existing.amount), existing.user_id]
-      ));
-      (await dbRun(
+      );
+      const isDone = norm.toLowerCase() === 'paid';
+      await dbRun(
         `INSERT INTO notifications (user_id, title, message, type)
-         VALUES (?, 'Reward Redemption Processed!', ?, 'success')`,
-        [existing.user_id, `Your redemption request of ₹${existing.amount} has been ${norm}. Credits deducted from your wallet.`]
-      ));
+         VALUES (?, ?, ?, 'success')`,
+        [
+          existing.user_id,
+          isDone ? 'Redemption Done!' : 'Redemption Approved!',
+          isDone
+            ? `Your referral redemption of ₹${existing.amount} has been completed and settled.`
+            : `Your referral redemption request of ₹${existing.amount} has been approved.`,
+        ]
+      );
     }
+  } else if (norm && norm.toLowerCase() === 'rejected' && existing.status.toLowerCase() !== 'rejected') {
+    await dbRun(
+      `INSERT INTO notifications (user_id, title, message, type)
+       VALUES (?, 'Redemption Request Rejected', ?, 'warning')`,
+      [existing.user_id, `Your referral redemption request of ₹${existing.amount} was rejected.${notes ? ` Reason: ${notes}` : ''}`]
+    );
   }
 
   (await dbRun(`

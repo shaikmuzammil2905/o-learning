@@ -2824,9 +2824,9 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 bg-slate-900/60 text-slate-400 uppercase tracking-wider">
-                        <th className="py-3.5 px-4">User</th>
-                        <th className="py-3.5 px-3">Amount</th>
-                        <th className="py-3.5 px-3">Method & Account</th>
+                        <th className="py-3.5 px-4">Student &amp; Contact</th>
+                        <th className="py-3.5 px-3">Amount &amp; Balance</th>
+                        <th className="py-3.5 px-3">Method &amp; Notes</th>
                         <th className="py-3.5 px-3">Status</th>
                         <th className="py-3.5 px-3">Requested</th>
                         <th className="py-3.5 px-4 text-right">Workflow</th>
@@ -2840,23 +2840,59 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                           </td>
                         </tr>
                       ) : (
-                        redemptions.map((red) => (
+                        redemptions.map((red) => {
+                          const rawMobile = String(red.user_mobile || '').replace(/\D/g, '');
+                          const waNumber = rawMobile.length === 10 ? `91${rawMobile}` : rawMobile;
+                          const waMsg = encodeURIComponent(
+                            `Hi ${String(red.user_name)}, regarding your O-Learning referral redemption request of ₹${Number(red.amount || 0)}. Please share your preferred UPI ID or payment details so we can process it.`
+                          );
+                          const isPaidDone = String(red.status).toLowerCase() === 'paid';
+                          return (
                           <tr key={String(red.id)} className="hover:bg-slate-800/30">
                             <td className="py-3 px-4">
                               <p className="font-bold text-slate-100">{String(red.user_name)}</p>
                               <p className="text-[11px] text-slate-400">{String(red.user_email)}</p>
-                            </td>
-                            <td className="py-3 px-3 font-extrabold text-[#FF7A00]">
-                              ₹{Number(red.amount || 0).toLocaleString('en-IN')}
-                            </td>
-                            <td className="py-3 px-3 text-slate-300">
-                              <p className="font-semibold">{String(red.method)}</p>
-                              <p className="text-[11px] text-slate-400">{String(red.account_details || '—')}</p>
+                              {red.user_mobile ? (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                  <a
+                                    href={`tel:${String(red.user_mobile)}`}
+                                    className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-mono text-slate-200 hover:bg-slate-700"
+                                  >
+                                    {String(red.user_mobile)}
+                                  </a>
+                                  {waNumber && (
+                                    <a
+                                      href={`https://wa.me/${waNumber}?text=${waMsg}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-md bg-[#25D366]/20 border border-[#25D366]/40 px-2 py-0.5 text-[11px] font-bold text-[#4ADE80] hover:bg-[#25D366]/30 transition"
+                                    >
+                                      WhatsApp
+                                    </a>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-slate-500 mt-0.5">No mobile on file</p>
+                              )}
                             </td>
                             <td className="py-3 px-3">
-                                <span
+                              <p className="font-extrabold text-[#FF7A00]">
+                                ₹{Number(red.amount || 0).toLocaleString('en-IN')}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                Balance: ₹{Number(red.user_credits || 0).toLocaleString('en-IN')}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 text-slate-300 max-w-xs">
+                              <p className="font-semibold">{String(red.method)}</p>
+                              <p className="text-[11px] text-slate-400">
+                                {String(red.notes || red.account_details || '—')}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span
                                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                                  String(red.status).toLowerCase() === 'paid'
+                                  isPaidDone
                                     ? 'bg-emerald-500/15 text-emerald-300'
                                     : String(red.status).toLowerCase() === 'approved'
                                     ? 'bg-blue-500/15 text-blue-300'
@@ -2865,47 +2901,48 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                                     : 'bg-amber-500/15 text-amber-300'
                                 }`}
                               >
-                                {String(red.status)}
+                                {isPaidDone ? 'Redemption Done' : String(red.status)}
                               </span>
                             </td>
                             <td className="py-3 px-3 text-slate-400">{String(red.created_at || '').slice(0, 10)}</td>
                             <td className="py-3 px-4">
                               <div className="flex items-center justify-end gap-1.5">
-                                {String(red.status).toLowerCase() === 'pending' && (
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      await api(`/api/admin/redemptions/${red.id}`, {
-                                        method: 'PATCH',
-                                        body: JSON.stringify({ status: 'Approved' }),
-                                      });
-                                      notify('Redemption approved.');
-                                      loadData();
-                                    }}
-                                    className={btnBlue}
-                                  >
-                                    Approve
-                                  </button>
-                                )}
                                 {['pending', 'approved'].includes(String(red.status).toLowerCase()) && (
                                   <>
                                     <button
                                       type="button"
                                       onClick={async () => {
+                                        if (
+                                          !window.confirm(
+                                            `Confirm marking ₹${Number(red.amount || 0).toLocaleString('en-IN')} for "${String(red.user_name)}" as Redemption Done?\n\nProceed only after sending the payout offline. This will deduct ₹${Number(red.amount || 0).toLocaleString('en-IN')} from their reward balance and notify the student.`
+                                          )
+                                        ) {
+                                          return;
+                                        }
                                         await api(`/api/admin/redemptions/${red.id}`, {
                                           method: 'PATCH',
-                                          body: JSON.stringify({ status: 'Paid' }),
+                                          body: JSON.stringify({
+                                            status: 'Paid',
+                                            notes: 'Settled offline via WhatsApp / UPI',
+                                          }),
                                         });
-                                        notify('Marked as Paid.');
+                                        notify('Marked as Redemption Done.');
                                         loadData();
                                       }}
                                       className={btnPrimary}
                                     >
-                                      Mark Paid
+                                      Mark Redemption Done
                                     </button>
                                     <button
                                       type="button"
                                       onClick={async () => {
+                                        if (
+                                          !window.confirm(
+                                            `Reject redemption request of ₹${Number(red.amount || 0).toLocaleString('en-IN')} from "${String(red.user_name)}"?`
+                                          )
+                                        ) {
+                                          return;
+                                        }
                                         await api(`/api/admin/redemptions/${red.id}`, {
                                           method: 'PATCH',
                                           body: JSON.stringify({ status: 'Rejected' }),
@@ -2922,7 +2959,8 @@ export function AdminPortal({ section }: { section: AdminSection }) {
                               </div>
                             </td>
                           </tr>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
