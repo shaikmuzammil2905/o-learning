@@ -1,4 +1,5 @@
-import { api, formatCurrency } from './api';
+import { Capacitor } from '@capacitor/core';
+import { api, formatCurrency, getFullApiUrl } from './api';
 import type { Course } from '../types';
 
 export type ReferralEventType =
@@ -23,8 +24,19 @@ export function formatCoursePriceLabel(course: Pick<Course, 'is_free' | 'price' 
   return effective === 0 ? 'Free' : formatCurrency(effective);
 }
 
+export function getPublicAppOrigin(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+  if (Capacitor.isNativePlatform()) {
+    return configured || 'https://olearningplatform.com';
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return configured || 'https://olearningplatform.com';
+}
+
 export function generateReferralLink(course: Pick<Course, 'slug'>, referralCode: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://o-learning.vercel.app';
+  const origin = getPublicAppOrigin();
   const cleanCode = referralCode.trim();
   return `${origin}/courses/${course.slug}?ref=${encodeURIComponent(cleanCode)}`;
 }
@@ -70,7 +82,7 @@ export function trackReferralEvent(
 ): void {
   if (!courseId || !referralCode) return;
   try {
-    fetch('/api/public/referrals/track', {
+    fetch(getFullApiUrl('/api/public/referrals/track'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',

@@ -474,6 +474,42 @@ router.post('/courses/:courseId/review', asyncHandler(async (req, res) => {
   res.status(201).json({ ok: true });
 }));
 
+interface ReferralConfig {
+  enabled: boolean;
+  rewardType: string;
+  rewardAmount: number;
+  discountPercent: number;
+  minPurchase: number;
+  maxReward: number;
+  headline: string;
+  shareMessage: string;
+}
+
+async function getReferralConfig(): Promise<ReferralConfig> {
+  const row = (await dbGet("SELECT value_json FROM cms_settings WHERE key = 'referral'")) as
+    | { value_json: string }
+    | undefined;
+  let raw: Record<string, unknown> = {};
+  if (row?.value_json) {
+    try {
+      raw = JSON.parse(row.value_json) as Record<string, unknown>;
+    } catch {
+      raw = {};
+    }
+  }
+  const rewardAmount = Number(raw.rewardAmount ?? raw.perEnrollReward ?? 200);
+  return {
+    enabled: raw.enabled !== false,
+    rewardType: String(raw.rewardType || 'fixed').toLowerCase(),
+    rewardAmount: Number.isFinite(rewardAmount) ? rewardAmount : 200,
+    discountPercent: Number(raw.discountPercent ?? 10),
+    minPurchase: Number(raw.minPurchase ?? 0),
+    maxReward: Number(raw.maxReward ?? 2500),
+    headline: String(raw.headline || 'Invite Friends & Earn Rewards!'),
+    shareMessage: String(raw.shareMessage || ''),
+  };
+}
+
 async function attributeCourseReferral(
   studentId: number,
   courseId: number,
@@ -538,30 +574,17 @@ async function attributeCourseReferral(
     const paidAmount = Number(payRow?.final_amount ?? 0);
 
     // Enforce Referral Reward Rules from Admin Settings & CMS
-    const cmsRefEnroll = (await dbGet("SELECT value_json FROM cms_settings WHERE key = 'referral'")) as { value_json: string } | undefined;
-    const refCfg = cmsRefEnroll
-      ? (JSON.parse(cmsRefEnroll.value_json) as {
-          enabled?: boolean;
-          rewardType?: string;
-          rewardAmount?: number;
-          perEnrollReward?: number;
-          minPurchase?: number;
-          maxReward?: number;
-        })
-      : { enabled: true, rewardType: 'fixed', rewardAmount: 200, minPurchase: 0, maxReward: 2500 };
+    const refCfg = await getReferralConfig();
 
-    if (refCfg.enabled === false) return;
+    if (!refCfg.enabled) return;
 
-    const minPurchase = Number(refCfg.minPurchase || 0);
-    if (minPurchase > 0 && paidAmount < minPurchase) return;
+    if (refCfg.minPurchase > 0 && paidAmount < refCfg.minPurchase) return;
 
-    const rawAmount = Number(refCfg.perEnrollReward ?? refCfg.rewardAmount ?? 200);
-    const isPercent = ['percent', 'percentage'].includes(String(refCfg.rewardType || 'fixed').toLowerCase());
-    let perEnrollReward = isPercent ? Math.round((paidAmount * rawAmount) / 100) : rawAmount;
+    const isPercent = ['percent', 'percentage'].includes(refCfg.rewardType);
+    let perEnrollReward = isPercent ? Math.round((paidAmount * refCfg.rewardAmount) / 100) : refCfg.rewardAmount;
 
-    const maxReward = Number(refCfg.maxReward || 0);
-    if (maxReward > 0) {
-      perEnrollReward = Math.min(perEnrollReward, maxReward);
+    if (refCfg.maxReward > 0) {
+      perEnrollReward = Math.min(perEnrollReward, refCfg.maxReward);
     }
     if (perEnrollReward <= 0) return;
 
@@ -1361,10 +1384,7 @@ router.get('/referrals', asyncHandler(async (req, res) => {
       ORDER BY r.created_at DESC
     `, [sid])) as Array<{ status: string; reward_amount: number }>;
 
-  const cmsRef = (await dbGet("SELECT value_json FROM cms_settings WHERE key = 'referral'")) as
-    | { value_json: string }
-    | undefined;
-  const config = cmsRef ? JSON.parse(cmsRef.value_json) : { rewardAmount: 250, discountPercent: 10, headline: 'Invite Friends & Earn Rewards!' };
+  const config = await getReferralConfig();
 
   const totalReferrals = list.length;
   const successfulReferrals = list.filter((r) => r.status === 'successful').length;

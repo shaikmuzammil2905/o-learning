@@ -2216,11 +2216,7 @@ router.get('/referrals', asyncHandler(async (_req, res) => {
     | { value_json: string }
     | undefined;
   const referralSettings = cmsRow ? (JSON.parse(cmsRow.value_json) as Record<string, unknown>) : {};
-  const perEnrollReward = Number(referralSettings.rewardAmount ?? 150);
-  const rewardsGenerated = Math.max(
-    signupRewards + successfulEnrollments * perEnrollReward,
-    Number(redemptionRewardsRow?.total || 0)
-  );
+  const rewardsGenerated = Math.max(signupRewards, Number(redemptionRewardsRow?.total || 0));
 
   res.json({
     summary: {

@@ -17,6 +17,7 @@ import { CourseShareModal } from '../../components/CourseShareModal';
 import { LoadingState } from '../../components/ui/StateViews';
 import { useSite } from '../../context/SiteContext';
 import { api, formatCurrency, formatDateTime } from '../../lib/api';
+import { getPublicAppOrigin } from '../../lib/referral';
 import type { Course } from '../../types';
 
 interface CourseShareRecord {
@@ -57,9 +58,14 @@ interface ReferralData {
   pendingRedemptions?: number;
   redemptions?: RedemptionRecord[];
   config: {
+    enabled?: boolean;
+    rewardType?: string;
     rewardAmount: number;
-    discountPercent: number;
+    discountPercent?: number;
+    minPurchase?: number;
+    maxReward?: number;
     headline: string;
+    shareMessage?: string;
   };
   referrals: Array<{
     id: number;
@@ -115,8 +121,18 @@ export function ReferralsPage() {
     );
   }
 
-  const myReferralUrl = `${window.location.origin}/register?ref=${data.referral_code}`;
-  const shareText = `Join O-LEARNING PLATFORM ("Learn Today, Lead Tomorrow!") using my referral code ${data.referral_code} and get started! Register here: ${myReferralUrl}`;
+  const myReferralUrl = `${getPublicAppOrigin()}/register?ref=${data.referral_code}`;
+  const isPercentReward = ['percent', 'percentage'].includes(String(data.config.rewardType || 'fixed').toLowerCase());
+  const isReferralEnabled = data.config.enabled !== false;
+  const rewardBadgeText = !isReferralEnabled
+    ? 'REFERRAL REWARDS CURRENTLY PAUSED'
+    : isPercentReward
+    ? `EARN ${data.config.rewardAmount}% PER REFERRAL${data.config.maxReward ? ` · UP TO ${formatCurrency(data.config.maxReward)}` : ''}`
+    : `EARN ${formatCurrency(data.config.rewardAmount)} PER REFERRAL`;
+  const customShare = data.config.shareMessage?.trim();
+  const shareText = customShare
+    ? `${customShare} Use my referral code ${data.referral_code} or register here: ${myReferralUrl}`
+    : `Join O-LEARNING PLATFORM ("Learn Today, Lead Tomorrow!") using my referral code ${data.referral_code} and get started! Register here: ${myReferralUrl}`;
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(data.referral_code);
@@ -182,13 +198,14 @@ export function ReferralsPage() {
         <div className="bg-gradient-to-br from-[#00338D] via-[#0052CC] to-[#0B6FF4] text-white rounded-3xl p-6 sm:p-8 shadow-xl">
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-orange-300 text-xs font-bold">
-              <Gift className="w-4 h-4" /> EARN {formatCurrency(data.config.rewardAmount)} PER REFERRAL
+              <Gift className="w-4 h-4" /> {rewardBadgeText}
             </span>
             <h2 className="font-display font-extrabold text-2xl sm:text-3xl mt-3">
               {data.config.headline || 'Invite Friends & Earn Rewards!'}
             </h2>
             <p className="text-sm text-blue-100 mt-2">
-              Refer your friend or any family member using your referral link. When they purchase any course on O-Learning Platform, you will earn a referral reward!
+              Refer your friend or any family member using your referral link. When they purchase any course on O-Learning Platform
+              {Number(data.config.minPurchase || 0) > 0 ? ` (min. purchase ${formatCurrency(Number(data.config.minPurchase))})` : ''}, you will earn a referral reward!
             </p>
 
             {/* My Referral Link */}

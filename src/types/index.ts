@@ -251,9 +251,14 @@ export interface CmsSettings {
     instagramSecondary?: string;
   };
   referral: {
+    enabled?: boolean;
+    rewardType?: 'fixed' | 'percentage' | string;
     rewardAmount: number;
-    discountPercent: number;
+    discountPercent?: number;
+    minPurchase?: number;
+    maxReward?: number;
     headline: string;
+    shareMessage?: string;
   };
 }
 
