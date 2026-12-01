@@ -12,6 +12,7 @@ import publicRoutes from './routes/public.js';
 import studentRoutes from './routes/student.js';
 import facultyRoutes from './routes/faculty.js';
 import adminRoutes from './routes/admin.js';
+import notificationRoutes from './routes/notifications.js';
 
 const dbReady = initDatabase().catch((err) => {
   console.error('[Database Init Error]', err);
@@ -55,6 +56,7 @@ app.use('/api/public', publicRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/faculty', facultyRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Dynamic XML Sitemap for SEO
 app.get('/sitemap.xml', async (req, res, next) => {
@@ -110,4 +112,3 @@ if (!process.env.VERCEL) {
 }
 
 export default app;
-

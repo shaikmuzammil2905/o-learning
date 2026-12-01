@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SiteProvider } from './context/SiteContext';
 import { SplashScreen } from './components/SplashScreen';
+import { NativeMobileEnhancements } from './components/NativeMobileEnhancements';
+import { OfflineScreen } from './components/OfflineScreen';
 import { LoadingState } from './components/ui/StateViews';
 
 // Public Pages
@@ -102,6 +104,8 @@ export default function App() {
       <AuthProvider>
         <SiteProvider>
           <BrowserRouter>
+            <NativeMobileEnhancements />
+            <OfflineScreen />
             <SplashScreen />
             <Routes>
             {/* Public Website */}
@@ -136,6 +140,8 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/terms-and-conditions" element={<TermsPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/delete-account" element={<PrivacyPolicyPage />} />
             <Route path="/refund-policy" element={<RefundPolicyPage />} />
 
             {/* Student Portal */}
@@ -408,4 +414,3 @@ export default function App() {
     </AppErrorBoundary>
   );
 }
-

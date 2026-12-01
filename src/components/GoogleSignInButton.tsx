@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 declare global {
   interface Window {
@@ -84,7 +85,7 @@ export function GoogleSignInButton({ mode, onCredential, onError }: GoogleSignIn
     document.head.appendChild(script);
   }, [mode, onError]);
 
-  if (!GOOGLE_CLIENT_ID) {
+  if (!GOOGLE_CLIENT_ID || Capacitor.isNativePlatform()) {
     return null;
   }
 

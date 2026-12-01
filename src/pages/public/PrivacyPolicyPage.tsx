@@ -1,4 +1,4 @@
-import { Lock, Database, Shield, Mail } from 'lucide-react';
+import { Lock, Database, Shield, Mail, Trash2 } from 'lucide-react';
 import { PublicLayout } from '../../components/PublicLayout';
 import { useSite } from '../../context/SiteContext';
 
@@ -69,11 +69,29 @@ export function PrivacyPolicyPage() {
             </p>
           </div>
 
-          <div>
-            <h2 className="font-display font-bold text-lg text-[#002B7A] mb-2">5. Your Rights &amp; Data Deletion</h2>
+          <div id="delete-account" className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <h2 className="font-display font-bold text-lg text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5" /> 5. Your Rights &amp; Data Deletion
+            </h2>
             <p>
-              You may request updates or permanent deletion of your account data at any time by contacting our support
-              desk. Note that certain payment/invoice records may be retained as required by Indian tax and accounting laws.
+              You may permanently delete your account and personal profile data at any time:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">
+              <li>
+                <strong>In-App Self-Deletion (Instant):</strong> Log in to your account &rarr; navigate to{' '}
+                <strong>Profile &amp; Settings</strong> &rarr; scroll to <strong>Danger Zone</strong> &rarr; click{' '}
+                <strong>&ldquo;Delete Account&rdquo;</strong>.
+              </li>
+              <li>
+                <strong>Support Email Request:</strong> Send an email to{' '}
+                <a href={`mailto:${cms.contact.email}?subject=Account%20Deletion%20Request`} className="text-[#0052CC] font-bold underline">
+                  {cms.contact.email}
+                </a>{' '}
+                from your registered email address with the subject <em>&ldquo;Account Deletion Request&rdquo;</em>.
+              </li>
+            </ul>
+            <p className="text-xs text-slate-500">
+              Note: Certain payment/invoice records may be retained strictly as required by Indian tax and accounting laws.
             </p>
           </div>
 

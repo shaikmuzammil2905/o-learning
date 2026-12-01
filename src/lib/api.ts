@@ -1,3 +1,5 @@
+import { storage } from './storage';
+
 export class ApiError extends Error {
   status: number;
   data?: unknown;
@@ -8,8 +10,18 @@ export class ApiError extends Error {
   }
 }
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+export function getFullApiUrl(url: string): string {
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+  return `${API_BASE}${cleanUrl}`;
+}
+
 export async function api<T = unknown>(url: string, options: RequestInit = {}): Promise<T> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('olearn_token') : null;
+  const token = storage.getTokenSync();
   const headers: Record<string, string> = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -21,7 +33,7 @@ export async function api<T = unknown>(url: string, options: RequestInit = {}): 
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(getFullApiUrl(url), {
       ...options,
       headers,
       credentials: 'include',
@@ -79,4 +91,3 @@ export function formatDateTime(iso: string): string {
     return iso;
   }
 }
-

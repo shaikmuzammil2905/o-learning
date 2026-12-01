@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { dbGet, dbRun } from '../db.js';
+import { performSelfAccountDeletion } from '../accountDeletion.js';
 import { sendOtpEmail } from '../mailer.js';
 import {
   asyncHandler,
@@ -16,6 +17,12 @@ import {
 
 const router = Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const ADMIN_RESET_ALLOWED_EMAIL = 'olearningplatform33@gmail.com';
+
+function isForgotPasswordEligible<T extends { role: string }>(user: T | undefined, cleanEmail: string): user is T {
+  if (!user) return false;
+  return user.role !== 'admin' || cleanEmail === ADMIN_RESET_ALLOWED_EMAIL;
+}
 
 function generateReferralCode(name: string): string {
   const clean = name.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 5) || 'LEARN';
@@ -568,7 +575,7 @@ router.post(
       [cleanEmail]
     );
 
-    if (!user || user.role === 'admin') {
+    if (!isForgotPasswordEligible(user, cleanEmail)) {
       res.status(404).json({ error: 'No learner or faculty account found with this email.' });
       return;
     }
@@ -652,7 +659,7 @@ router.post(
       'SELECT id, role FROM users WHERE email = ?',
       [cleanEmail]
     );
-    if (!user || user.role === 'admin') {
+    if (!isForgotPasswordEligible(user, cleanEmail)) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
@@ -664,6 +671,21 @@ router.post(
     await dbRun('DELETE FROM email_otps WHERE id = ?', [row.id]);
 
     res.json({ ok: true, message: 'Password updated successfully! You can now log in with your new password.' });
+  })
+);
+
+// Compatibility alias for existing Android APK builds calling /api/auth/delete-account
+router.delete(
+  '/delete-account',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const outcome = await performSelfAccountDeletion(req.user!.id, req.body?.reason);
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+    clearAuthCookie(res);
+    res.json({ ok: true, message: outcome.message });
   })
 );
 

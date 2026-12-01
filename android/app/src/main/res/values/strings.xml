@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">O Learning</string>
+    <string name="title_activity_main">O Learning</string>
+    <string name="package_name">com.olearning.app</string>
+    <string name="custom_url_scheme">com.olearning.app</string>
+</resources>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "187922544569",
+    "project_id": "o-learning-d15ae",
+    "storage_bucket": "o-learning-d15ae.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:187922544569:android:12a2897e5555589ebfa868",
+        "android_client_info": {
+          "package_name": "com.olearning.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZTj7BvvntXiqiN-6LKpO3wQdKre9mNhU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

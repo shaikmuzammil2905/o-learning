@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api } from '../lib/api';
+import { storage } from '../lib/storage';
 import type { User } from '../types';
 
 export interface RegisterPayload {
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const persistSession = (nextUser: User, token?: string) => {
     if (typeof window !== 'undefined') {
-      if (token) localStorage.setItem('olearn_token', token);
+      if (token) void storage.setToken(token);
       localStorage.setItem('olearn_user', JSON.stringify(nextUser));
     }
     setUser(nextUser);
@@ -83,7 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('olearn_user');
-        localStorage.removeItem('olearn_token');
+        void storage.removeToken();
       }
       setUser(null);
     } finally {
@@ -165,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('olearn_user');
-        localStorage.removeItem('olearn_token');
+        void storage.removeToken();
       }
       setUser(null);
     }

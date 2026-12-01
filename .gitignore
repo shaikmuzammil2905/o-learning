@@ -9,8 +9,13 @@ data/
 .DS_Store
 *.pem
 *.key
+*.jks
+*.keystore
 *.csv
 ec2-server.js
+fix_ec2_auth.py
+server/firebase-service-account.json
+android/app/google-services.json.json
 image copy *.png
 WhatsApp Video *.mp4
 Future Forms *.pdf
