@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   Award,
   BookOpen,
   Check,
@@ -14,6 +15,7 @@ import {
   Gift,
   HelpCircle,
   Layers,
+  Loader2,
   Lock,
   Play,
   PlayCircle,
@@ -22,12 +24,14 @@ import {
   Star,
   Tv,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { PublicLayout } from '../../components/PublicLayout';
 import { PaymentModal } from '../../components/PaymentModal';
 import { CourseShareButton } from '../../components/CourseShareButton';
 import { ErrorState, LoadingState } from '../../components/ui/StateViews';
 import { useAuth } from '../../context/AuthContext';
+import type { Lesson } from '../../types';
 import { useSite } from '../../context/SiteContext';
 import { api, formatCurrency } from '../../lib/api';
 import {
@@ -65,6 +69,10 @@ export function CourseDetailPage() {
   const [activeRefCode, setActiveRefCode] = useState<string | null>(() => getStoredReferralCode());
   const [refInput, setRefInput] = useState<string>('');
   const [refSuccessMsg, setRefSuccessMsg] = useState('');
+  const [previewLesson, setPreviewLesson] = useState<Lesson | null>(null);
+  const [previewBuffering, setPreviewBuffering] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [previewRetryKey, setPreviewRetryKey] = useState(0);
 
   const loadCourse = () => {
     if (!course) setLoading(true);
@@ -215,6 +223,17 @@ export function CourseDetailPage() {
     originalPrice > effectivePrice
       ? Math.round(((originalPrice - effectivePrice) / originalPrice) * 100)
       : 0;
+
+  const previewLessons: Lesson[] = (course.modules || []).flatMap((mod) =>
+    (mod.lessons || []).filter((l) => Number(l.is_preview) === 1 && Boolean(l.video_url))
+  );
+
+  const openPreviewModal = (lesson: Lesson) => {
+    setPreviewError('');
+    setPreviewRetryKey((k) => k + 1);
+    setPreviewBuffering(Boolean(lesson.video_url));
+    setPreviewLesson(lesson);
+  };
 
   const outcomes =
     course.learning_outcomes && course.learning_outcomes.length > 0
@@ -405,26 +424,54 @@ export function CourseDetailPage() {
                         <div className="divide-y divide-slate-100 bg-white">
                           {mod.lessons.map((lesson, lIdx) => {
                             const isFreePreview = lesson.is_preview === 1 && !course.is_enrolled;
+                            const canPlay = isFreePreview && Boolean(lesson.video_url);
+                            const handleRowActivate = () => {
+                              if (course.is_enrolled) {
+                                navigate(`/student/learn/${course.slug}`);
+                                return;
+                              }
+                              if (isFreePreview) {
+                                openPreviewModal(lesson);
+                              }
+                            };
                             return (
                               <div
                                 key={lesson.id}
-                                className="px-5 py-3.5 hover:bg-slate-50/60 transition space-y-1.5"
+                                onClick={canPlay || course.is_enrolled ? handleRowActivate : undefined}
+                                role={canPlay || course.is_enrolled ? 'button' : undefined}
+                                tabIndex={canPlay || course.is_enrolled ? 0 : undefined}
+                                onKeyDown={
+                                  canPlay || course.is_enrolled
+                                    ? (e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          handleRowActivate();
+                                        }
+                                      }
+                                    : undefined
+                                }
+                                className={`px-5 py-3.5 transition space-y-1.5 ${
+                                  canPlay || course.is_enrolled
+                                    ? 'hover:bg-emerald-50/40 cursor-pointer group'
+                                    : 'hover:bg-slate-50/60'
+                                }`}
                               >
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="flex items-center gap-2.5 min-w-0">
                                     <span
-                                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${lesson.unlocked || isFreePreview
-                                          ? 'bg-emerald-50 text-emerald-600'
+                                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold transition ${
+                                        lesson.unlocked || isFreePreview
+                                          ? 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white'
                                           : 'bg-slate-100 text-slate-400'
-                                        }`}
+                                      }`}
                                     >
                                       {lesson.unlocked || isFreePreview ? (
-                                        <Play className="w-3 h-3 fill-emerald-600" />
+                                        <Play className="w-3 h-3 fill-current" />
                                       ) : (
                                         <Lock className="w-3 h-3" />
                                       )}
                                     </span>
-                                    <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
+                                    <p className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#002B7A] truncate">
                                       {lIdx + 1}. {lesson.title}
                                     </p>
                                   </div>
@@ -434,9 +481,17 @@ export function CourseDetailPage() {
                                       {formatLessonDuration(lesson.duration_text, lesson.duration_minutes)}
                                     </span>
                                     {isFreePreview && (
-                                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                        Free Preview
-                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openPreviewModal(lesson);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 hover:bg-emerald-600 text-emerald-800 hover:text-white text-[10px] font-bold transition cursor-pointer"
+                                      >
+                                        <Play className="w-2.5 h-2.5 fill-current" />
+                                        {lesson.video_url ? 'Free Preview' : 'Preview'}
+                                      </button>
                                     )}
                                   </div>
                                 </div>
@@ -594,6 +649,20 @@ export function CourseDetailPage() {
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
+                {!course.is_enrolled && previewLessons.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openPreviewModal(previewLessons[0])}
+                    className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/25 hover:bg-black/45 transition group cursor-pointer"
+                  >
+                    <span className="w-12 h-12 rounded-full bg-white/95 group-hover:scale-105 text-[#00338D] flex items-center justify-center shadow-xl transition">
+                      <Play className="w-5 h-5 fill-current ml-0.5" />
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs">
+                      Preview Course ({previewLessons.length} Free)
+                    </span>
+                  </button>
+                )}
                 <div className="absolute bottom-3 left-3 text-white text-xs font-bold bg-black/60 px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1.5">
                   <PlayCircle className="w-3.5 h-3.5 text-[#FF9B3D]" />
                   <span>{course.duration || course.total_duration_text || 'Comprehensive Course'}</span>
@@ -674,6 +743,18 @@ export function CourseDetailPage() {
                           : 'Enroll Now →'}
                   </button>
 
+                  {!course.is_enrolled && previewLessons.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openPreviewModal(previewLessons[0])}
+                      className="w-full py-3 px-6 rounded-2xl border-2 border-[#0052CC]/25 bg-blue-50/70 hover:bg-blue-100/80 text-[#002B7A] font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <PlayCircle className="w-4 h-4 text-[#0052CC]" />
+                      Watch Free Preview ({previewLessons.length}{' '}
+                      {previewLessons.length === 1 ? 'Video' : 'Videos'})
+                    </button>
+                  )}
+
                   <div className="flex justify-center">
                     <CourseShareButton course={course} variant="detail" />
                   </div>
@@ -719,6 +800,165 @@ export function CourseDetailPage() {
 
         </div>
       </section>
+
+      {/* Free Preview Video Modal */}
+      {previewLesson && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewLesson(null)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-3xl bg-slate-900 text-white border border-slate-700/80 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-800">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  <PlayCircle className="w-3.5 h-3.5" />
+                  Free Course Preview · {course.title}
+                </span>
+                <h3 className="font-display font-bold text-base sm:text-lg text-white truncate mt-0.5">
+                  {previewLesson.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewLesson(null)}
+                aria-label="Close preview"
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Video Player */}
+            <div className="relative aspect-video bg-black flex items-center justify-center select-none">
+              {previewLesson.video_url ? (
+                <>
+                  <video
+                    key={`${previewLesson.id}-${previewRetryKey}`}
+                    src={previewLesson.video_url}
+                    controls
+                    autoPlay
+                    playsInline
+                    preload="auto"
+                    controlsList="nodownload"
+                    disablePictureInPicture
+                    onContextMenu={(e) => e.preventDefault()}
+                    poster={course.thumbnail_url}
+                    onLoadStart={() => {
+                      setPreviewError('');
+                      setPreviewBuffering(true);
+                    }}
+                    onWaiting={() => setPreviewBuffering(true)}
+                    onCanPlay={() => setPreviewBuffering(false)}
+                    onPlaying={() => setPreviewBuffering(false)}
+                    onError={() => {
+                      setPreviewBuffering(false);
+                      setPreviewError(
+                        'Unable to stream this preview video right now. Please check your connection or retry.'
+                      );
+                    }}
+                    className="w-full h-full object-contain"
+                  />
+                  {previewBuffering && !previewError && (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 gap-2">
+                      <Loader2 className="w-8 h-8 animate-spin text-[#FF7A00]" />
+                      <span className="text-xs font-semibold text-slate-200">
+                        Loading preview video…
+                      </span>
+                    </div>
+                  )}
+                  {previewError && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center gap-3">
+                      <AlertCircle className="w-8 h-8 text-rose-400" />
+                      <p className="text-xs sm:text-sm text-rose-200 max-w-md">{previewError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewError('');
+                          setPreviewBuffering(true);
+                          setPreviewRetryKey((k) => k + 1);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs font-bold transition cursor-pointer"
+                      >
+                        Retry Video
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="p-6 text-center text-sm text-slate-300">
+                  Preview video is not uploaded for this lesson yet.
+                </div>
+              )}
+            </div>
+
+            {/* Free Sample Videos Playlist */}
+            {previewLessons.length > 0 && (
+              <div className="px-5 py-4 border-t border-slate-800 space-y-2 max-h-48 overflow-y-auto bg-slate-950/60">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Free Sample Videos ({previewLessons.length})
+                </p>
+                <div className="space-y-1.5">
+                  {previewLessons.map((item, idx) => {
+                    const isActive = item.id === previewLesson.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => openPreviewModal(item)}
+                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0052CC]/30 border border-blue-400/50 text-white'
+                            : 'bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                              isActive ? 'bg-[#FF7A00] text-white' : 'bg-slate-800 text-emerald-400'
+                            }`}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold truncate">
+                            {idx + 1}. {item.title}
+                          </span>
+                        </div>
+                        <span className="text-xs font-mono text-slate-400 shrink-0">
+                          {formatLessonDuration(item.duration_text, item.duration_minutes)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Modal Footer CTA */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-800 bg-slate-900">
+              <div className="text-xs sm:text-sm">
+                <span className="text-slate-400">Unlock all {course.total_lectures || 'course'} lectures: </span>
+                <span className="font-display font-extrabold text-white text-base">
+                  {course.is_free === 1 ? 'FREE' : formatCurrency(effectivePrice)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewLesson(null);
+                  handleEnrollClick();
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#E66D00] text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-orange-500/20 transition cursor-pointer"
+              >
+                {course.is_free === 1 ? 'Enroll for Free →' : 'Enroll Now →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Payment Modal */}
       <PaymentModal

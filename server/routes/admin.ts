@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dbAll, dbGet, dbRun, runSafeDemoCleanup } from '../db.js';
 import { asyncHandler, hashPassword, requireAuth, requireRole } from '../auth.js';
-import { createS3PresignedUpload, isS3Configured, uploadBufferToS3 } from '../s3.js';
+import { createS3PresignedUpload, isS3Configured, optimizeS3VideoForStreaming, uploadBufferToS3 } from '../s3.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -195,6 +195,22 @@ router.post('/s3-presign', async (req, res) => {
   } catch (err) {
     console.error('[S3 Presign Error]', err);
     res.status(500).json({ error: 'Failed to generate S3 upload URL.' });
+  }
+});
+
+// Remux/optimize uploaded S3 MP4 for immediate web playback (+faststart & H.264/AAC bitrate cap)
+router.post('/s3-optimize-video', async (req, res) => {
+  const { s3Url } = req.body || {};
+  if (!s3Url || typeof s3Url !== 'string') {
+    res.status(400).json({ error: 's3Url is required.' });
+    return;
+  }
+  try {
+    const result = await optimizeS3VideoForStreaming(s3Url.trim());
+    res.json(result);
+  } catch (err) {
+    console.error('[S3 Video Optimize Error]', err);
+    res.status(500).json({ error: 'Failed to optimize uploaded video for streaming.' });
   }
 });
 

@@ -11,6 +11,61 @@ export interface UploadResult {
 export interface UploadOptions {
   allowedTypes?: string[];
   maxSizeBytes?: number;
+  onProgress?: (percent: number) => void;
+}
+
+const EXTENSION_MIME_FALLBACK: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  avi: 'video/x-msvideo',
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+};
+
+function resolveFileMime(file: File): string {
+  if (file.type) return file.type;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return EXTENSION_MIME_FALLBACK[ext] || 'application/octet-stream';
+}
+
+function putFileWithProgress(
+  uploadUrl: string,
+  file: File,
+  contentType: string,
+  onProgress?: (percent: number) => void
+): Promise<boolean> {
+  if (!onProgress || typeof XMLHttpRequest === 'undefined') {
+    return fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: file,
+    }).then((r) => r.ok);
+  }
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', uploadUrl, true);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(100);
+        resolve(true);
+      } else {
+        resolve(false);
+      }
+    };
+    xhr.onerror = () => resolve(false);
+    xhr.send(file);
+  });
 }
 
 /**
@@ -23,17 +78,16 @@ export async function uploadMediaToS3(
   folder = 'o-learning',
   options: UploadOptions = {}
 ): Promise<UploadResult> {
-  const { allowedTypes = DEFAULT_IMAGE_TYPES, maxSizeBytes = 5 * 1024 * 1024 } = options;
+  const { allowedTypes = DEFAULT_IMAGE_TYPES, maxSizeBytes = 5 * 1024 * 1024, onProgress } = options;
+  const contentType = resolveFileMime(file);
 
-  if (allowedTypes.length > 0 && !allowedTypes.includes(file.type)) {
-    throw new Error(`Unsupported file type (${file.type || 'unknown'}).`);
+  if (allowedTypes.length > 0 && !allowedTypes.includes(contentType)) {
+    throw new Error(`Unsupported file type (${file.type || contentType || 'unknown'}).`);
   }
   if (file.size > maxSizeBytes) {
     const maxMb = Math.round(maxSizeBytes / (1024 * 1024));
     throw new Error(`File size must be ${maxMb} MB or less.`);
   }
-
-  const contentType = file.type || 'application/octet-stream';
 
   // 1. Try direct browser-to-S3 upload using a presigned URL from our EC2/Express backend
   try {
@@ -51,12 +105,8 @@ export async function uploadMediaToS3(
     });
 
     if (presign.configured && presign.uploadUrl && presign.publicUrl) {
-      const putRes = await fetch(presign.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': contentType },
-        body: file,
-      });
-      if (putRes.ok) {
+      const ok = await putFileWithProgress(presign.uploadUrl, file, contentType, onProgress);
+      if (ok) {
         return { url: presign.publicUrl, provider: 's3' };
       }
     }

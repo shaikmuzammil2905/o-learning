@@ -175,12 +175,19 @@ export const AdminCourseModal: React.FC<{
   // Step 3 Course Content: Sections & Lessons
   const [sections, setSections] = useState<SectionWizardItem[]>([]);
 
-  // S3 Upload states for individual lessons
+  // S3 Upload & lazy preview states for individual lessons
   const [uploadingMediaFor, setUploadingMediaFor] = useState<{
     sectionIdx: number;
     lessonIdx: number;
     type: 'video' | 'pdf';
   } | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{
+    pct: number;
+    stage: 'uploading' | 'optimizing';
+  } | null>(null);
+  // Load existing S3 video previews on demand so opening a course with 20+ lessons does not saturate browser S3 connections
+  const [loadedVideoPreviews, setLoadedVideoPreviews] = useState<Record<string, boolean>>({});
+  const [videoPreviewErrors, setVideoPreviewErrors] = useState<Record<string, string>>({});
 
   const wasOpenRef = useRef(false);
   const currentInitialIdRef = useRef<number | undefined | null>(undefined);
@@ -201,6 +208,8 @@ export const AdminCourseModal: React.FC<{
       currentInitialIdRef.current = initial?.id ?? null;
       setCurrentStep(1);
       setError('');
+      setLoadedVideoPreviews({});
+      setVideoPreviewErrors({});
 
       if (initial?.id) {
         setCourseId(initial.id);
@@ -648,6 +657,39 @@ export const AdminCourseModal: React.FC<{
     );
   };
 
+  const readLocalVideoDuration = (
+    file: File
+  ): Promise<{ seconds: number; text: string; minutes: number } | null> =>
+    new Promise((resolve) => {
+      try {
+        const objUrl = URL.createObjectURL(file);
+        const vid = document.createElement('video');
+        vid.preload = 'metadata';
+        const finish = (secs: number | null) => {
+          URL.revokeObjectURL(objUrl);
+          vid.removeAttribute('src');
+          if (!secs || !Number.isFinite(secs) || secs <= 0) {
+            resolve(null);
+            return;
+          }
+          const total = Math.max(1, Math.round(secs));
+          const hrs = Math.floor(total / 3600);
+          const mins = Math.floor((total % 3600) / 60);
+          const rem = total % 60;
+          const text =
+            hrs > 0
+              ? `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
+              : `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+          resolve({ seconds: total, text, minutes: Math.max(1, Math.round(total / 60)) });
+        };
+        vid.onloadedmetadata = () => finish(vid.duration);
+        vid.onerror = () => finish(null);
+        vid.src = objUrl;
+      } catch {
+        resolve(null);
+      }
+    });
+
   // Upload S3 Video or PDF for Lesson
   const handleLessonFileUpload = async (
     sIdx: number,
@@ -655,8 +697,10 @@ export const AdminCourseModal: React.FC<{
     file: File,
     type: 'video' | 'pdf'
   ) => {
+    const previewKey = `${sIdx}-${lIdx}`;
     try {
       setUploadingMediaFor({ sectionIdx: sIdx, lessonIdx: lIdx, type });
+      setUploadProgress({ pct: 0, stage: 'uploading' });
       const isVideo = type === 'video';
       const folder = isVideo ? 'o-learning/videos' : 'o-learning/pdfs';
       const allowed = isVideo
@@ -664,16 +708,47 @@ export const AdminCourseModal: React.FC<{
         : ['application/pdf'];
       const maxBytes = isVideo ? 500 * 1024 * 1024 : 50 * 1024 * 1024;
 
+      const localDuration = isVideo ? await readLocalVideoDuration(file) : null;
+
       const res = await uploadMediaToS3(file, folder, {
         allowedTypes: allowed,
         maxSizeBytes: maxBytes,
+        onProgress: (pct) => setUploadProgress({ pct, stage: 'uploading' }),
       });
 
       if (isVideo) {
+        let finalUrl = res.url;
+        let durationText = localDuration?.text || '15:00';
+        let durationMinutes = localDuration?.minutes || 15;
+
+        setUploadProgress({ pct: 100, stage: 'optimizing' });
+        try {
+          const opt = await api<{
+            url: string;
+            durationText?: string;
+            durationMinutes?: number;
+          }>('/api/admin/s3-optimize-video', {
+            method: 'POST',
+            body: JSON.stringify({ s3Url: res.url }),
+          });
+          if (opt?.url) finalUrl = opt.url;
+          if (opt?.durationText) durationText = opt.durationText;
+          if (opt?.durationMinutes) durationMinutes = opt.durationMinutes;
+        } catch {
+          // Keep uploaded video URL and browser-detected duration if server optimization is unavailable
+        }
+
         updateLesson(sIdx, lIdx, {
-          video_url: res.url,
-          duration_text: '44:00',
+          video_url: finalUrl,
+          duration_text: durationText,
+          duration_minutes: durationMinutes,
         });
+        setVideoPreviewErrors((prev) => {
+          const next = { ...prev };
+          delete next[previewKey];
+          return next;
+        });
+        setLoadedVideoPreviews((prev) => ({ ...prev, [previewKey]: true }));
       } else {
         const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
         updateLesson(sIdx, lIdx, {
@@ -686,6 +761,7 @@ export const AdminCourseModal: React.FC<{
       alert(err instanceof Error ? err.message : 'Media upload failed. Please try again.');
     } finally {
       setUploadingMediaFor(null);
+      setUploadProgress(null);
     }
   };
 
@@ -1277,6 +1353,7 @@ export const AdminCourseModal: React.FC<{
                                         accept="video/mp4,video/webm,video/quicktime"
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
+                                          e.target.value = '';
                                           if (file) handleLessonFileUpload(sIdx, lIdx, file, 'video');
                                         }}
                                       />
@@ -1286,7 +1363,9 @@ export const AdminCourseModal: React.FC<{
                                       >
                                         <Upload className="h-3.5 w-3.5" />
                                         {isUploadingThis && uploadingMediaFor?.type === 'video'
-                                          ? 'Uploading Video...'
+                                          ? uploadProgress?.stage === 'optimizing'
+                                            ? 'Optimizing Video…'
+                                            : `Uploading ${uploadProgress?.pct ?? 0}%…`
                                           : les.video_url
                                             ? 'Replace Video'
                                             : 'Upload MP4 Video'}
@@ -1294,31 +1373,158 @@ export const AdminCourseModal: React.FC<{
                                     </div>
                                   </div>
 
-                                  {/* Video Player Preview */}
-                                  {les.video_url ? (
-                                    <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner">
-                                      <button
-                                        type="button"
-                                        title="Delete video"
-                                        onClick={() => {
-                                          if (window.confirm('Delete this video from the chapter?')) {
-                                            updateLesson(sIdx, lIdx, { video_url: '' });
-                                          }
-                                        }}
-                                        className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm transition cursor-pointer"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                      </button>
-                                      <video
-                                        key={les.video_url}
-                                        src={les.video_url}
-                                        controls
-                                        preload="metadata"
-                                        className="w-full h-full object-contain"
-                                      />
-                                    </div>
-                                  ) : (
+                                  {/* Video Player Preview (Lazy-loaded per lesson to prevent saturating S3 Range connections) */}
+                                  {les.video_url ? (() => {
+                                    const previewKey = `${sIdx}-${lIdx}`;
+                                    const isPreviewLoaded = Boolean(loadedVideoPreviews[previewKey]);
+                                    const previewErr = videoPreviewErrors[previewKey];
+                                    const fileName = decodeURIComponent(les.video_url.split('/').pop() || 'lesson-video.mp4').replace(/^\d+-/, '');
+
+                                    if (!isPreviewLoaded) {
+                                      return (
+                                        <div className="rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                                          <div className="flex items-center gap-3 min-w-0">
+                                            <div className="h-10 w-10 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+                                              <PlayCircle className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                              <p className="text-xs font-semibold text-white truncate max-w-[260px] sm:max-w-xs">
+                                                {fileName}
+                                              </p>
+                                              <p className="text-[11px] text-slate-400">
+                                                Video attached · Duration: {les.duration_text || `${les.duration_minutes}m`}
+                                              </p>
+                                            </div>
+                                          </div>
+                                          <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setVideoPreviewErrors((prev) => {
+                                                  const next = { ...prev };
+                                                  delete next[previewKey];
+                                                  return next;
+                                                });
+                                                setLoadedVideoPreviews((prev) => ({ ...prev, [previewKey]: true }));
+                                              }}
+                                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white transition cursor-pointer"
+                                            >
+                                              <Play className="h-3.5 w-3.5 fill-current" />
+                                              Play Preview
+                                            </button>
+                                            <button
+                                              type="button"
+                                              title="Delete video"
+                                              onClick={() => {
+                                                if (window.confirm('Delete this video from the chapter?')) {
+                                                  updateLesson(sIdx, lIdx, { video_url: '' });
+                                                }
+                                              }}
+                                              className="inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-bold text-white transition cursor-pointer"
+                                            >
+                                              <Trash2 className="h-3.5 w-3.5" />
+                                              Delete
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    }
+
+                                    return (
+                                      <div className="rounded-xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-60 relative shadow-inner">
+                                        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setLoadedVideoPreviews((prev) => ({ ...prev, [previewKey]: false }))
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 shadow-lg backdrop-blur-sm transition cursor-pointer"
+                                          >
+                                            Hide
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title="Delete video"
+                                            onClick={() => {
+                                              if (window.confirm('Delete this video from the chapter?')) {
+                                                updateLesson(sIdx, lIdx, { video_url: '' });
+                                              }
+                                            }}
+                                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm transition cursor-pointer"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            Delete
+                                          </button>
+                                        </div>
+                                        {previewErr ? (
+                                          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 bg-slate-950">
+                                            <AlertCircle className="h-6 w-6 text-rose-400" />
+                                            <p className="text-xs text-rose-200 max-w-sm">{previewErr}</p>
+                                            <div className="flex items-center gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setVideoPreviewErrors((prev) => {
+                                                    const next = { ...prev };
+                                                    delete next[previewKey];
+                                                    return next;
+                                                  });
+                                                  setLoadedVideoPreviews((prev) => ({ ...prev, [previewKey]: false }));
+                                                  setTimeout(
+                                                    () => setLoadedVideoPreviews((prev) => ({ ...prev, [previewKey]: true })),
+                                                    50
+                                                  );
+                                                }}
+                                                className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
+                                              >
+                                                Retry
+                                              </button>
+                                              <a
+                                                href={les.video_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
+                                              >
+                                                Open S3 URL
+                                              </a>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <video
+                                            key={les.video_url}
+                                            src={les.video_url}
+                                            controls
+                                            playsInline
+                                            preload="metadata"
+                                            onLoadedMetadata={(e) => {
+                                              const d = e.currentTarget.duration;
+                                              if (d && Number.isFinite(d) && d > 0 && (!les.duration_text || les.duration_text === '44:00')) {
+                                                const total = Math.max(1, Math.round(d));
+                                                const hrs = Math.floor(total / 3600);
+                                                const mins = Math.floor((total % 3600) / 60);
+                                                const rem = total % 60;
+                                                const text =
+                                                  hrs > 0
+                                                    ? `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
+                                                    : `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+                                                updateLesson(sIdx, lIdx, {
+                                                  duration_text: text,
+                                                  duration_minutes: Math.max(1, Math.round(total / 60)),
+                                                });
+                                              }
+                                            }}
+                                            onError={() =>
+                                              setVideoPreviewErrors((prev) => ({
+                                                ...prev,
+                                                [previewKey]: 'Could not play video in browser. Check S3 CORS or re-upload a web-compatible MP4 (H.264/AAC).',
+                                              }))
+                                            }
+                                            className="w-full h-full object-contain"
+                                          />
+                                        )}
+                                      </div>
+                                    );
+                                  })() : (
                                     <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 py-6 text-center text-xs text-slate-400">
                                       No video uploaded yet. Click &ldquo;Upload MP4 Video&rdquo; above to add one.
                                     </div>
